@@ -8,13 +8,13 @@ export const Route = createFileRoute('/admin')({
 })
 
 function AdminComponent() {
-  const { isAdmin, loading } = usePerfil();
+  const { canAccessAdmin, loading } = usePerfil();
 
   // Enquanto carrega as permissões do Supabase
   if (loading) return <div className="h-screen flex items-center justify-center bg-background text-primary">Verificando credenciais...</div>;
   
-  // Se não for Admin, expulsa para a tela do consultor (ou login)
-  if (!isAdmin) return <Navigate to="/" />;
+  // Se não for Admin nem Financeiro, expulsa para a tela do consultor (ou login)
+  if (!canAccessAdmin) return <Navigate to="/" />;
 
   return (
     <div className="w-full h-screen max-h-screen flex flex-col min-h-0 overflow-hidden bg-muted/20 dark:bg-background m-0 p-0">

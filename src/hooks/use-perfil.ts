@@ -1,53 +1,67 @@
 // src/hooks/use-perfil.ts
-import { useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
 
 export function usePerfil() {
-  const [isAdmin, setIsAdmin] = useState(false)
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [perfil, setPerfil] = useState<string | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function verificarPerfil() {
-      const { data: { user } } = await supabase.auth.getUser()
-      
-      if (!user) {
-        setIsAuthenticated(false)
-        setIsAdmin(false)
-        setLoading(false)
-        return
+    let mounted = true;
+
+    async function carregarPerfil(userId: string | undefined) {
+      if (!userId) {
+        if (mounted) {
+          setPerfil(null);
+          setIsAuthenticated(false);
+          setLoading(false);
+        }
+        return;
       }
 
-      setIsAuthenticated(true)
+      if (mounted) setIsAuthenticated(true);
 
-      // Verifica se o usuário logado possui nível admin
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('consultores')
-        .select('perfil')
-        .eq('id', user.id)
-        .single()
+        .select('perfil, status_ativo')
+        .eq('id', userId)
+        .maybeSingle();
 
-      if (data?.perfil === 'admin') {
-        setIsAdmin(true)
+      if (mounted) {
+        if (!error && data && data.status_ativo !== false) {
+          setPerfil(data.perfil || 'consultor');
+        } else {
+          setPerfil('consultor');
+        }
+        setLoading(false);
       }
-      
-      setLoading(false)
     }
 
-    verificarPerfil()
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      carregarPerfil(session?.user?.id);
+    });
 
-    // Escuta em tempo real se o usuário fez login ou logout
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) {
-        setIsAuthenticated(false)
-        setIsAdmin(false)
-      } else {
-        verificarPerfil()
-      }
-    })
+      carregarPerfil(session?.user?.id);
+    });
 
-    return () => subscription.unsubscribe()
-  }, [])
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
-  return { isAdmin, isAuthenticated, loading }
+  const isAdmin = perfil === 'admin';
+  const isFinanceiro = perfil === 'financeiro';
+  const canAccessAdmin = isAdmin || isFinanceiro;
+
+  return {
+    perfil,
+    isAdmin,
+    isFinanceiro,
+    canAccessAdmin,
+    isAuthenticated,
+    loading,
+  };
 }

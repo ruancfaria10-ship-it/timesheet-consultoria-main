@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useTheme } from '@/hooks/use-theme'
+import { usePerfil } from '@/hooks/use-perfil'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,7 +20,7 @@ import {
   PlusCircle, ArrowRight, Trash2, 
   Loader2, Pencil, Check, X, Save, Sun, Moon, User, Layers, 
   CalendarDays, Download, Percent, History, 
-  FileUp, FileDown, FolderTree, Target, AlertTriangle, Building2, UserCog, Receipt, Briefcase, Clock, Unlock, Wrench, Contact2, Users, GripVertical, RefreshCw, PanelLeftClose, PanelLeftOpen, Scissors, HelpCircle, ChevronRight, ArrowLeft, TerminalSquare, Activity, Zap
+  FileUp, FileDown, FolderTree, Target, AlertTriangle, Building2, UserCog, Receipt, Briefcase, Clock, Unlock, Wrench, Contact2, Users, GripVertical, RefreshCw, PanelLeftClose, PanelLeftOpen, Scissors, HelpCircle, ChevronRight, ArrowLeft, TerminalSquare, Activity, Zap, LogOut
 } from 'lucide-react'
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, 
@@ -30,7 +31,7 @@ import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { toast } from "sonner";
 
-type Consultor = { id: string, nome: string, horas_minimas_mes: number, avatar_url?: string, status_ativo?: boolean, is_convidado?: boolean, em_recesso?: boolean, especialidade?: string }
+type Consultor = { id: string, nome: string, horas_minimas_mes: number, avatar_url?: string, status_ativo?: boolean, is_convidado?: boolean, em_recesso?: boolean, especialidade?: string, perfil?: string }
 type LogAuditoria = { id: string, created_at: string, gestor_nome: string, acao: string, detalhes: string }
 type Contrato = { id: string, codigo: string, nome: string, status_ativo: boolean, tipo: string, fonte_pagamento: string, teto_global_horas: number, ciclo_inicio: number, ciclo_fim: number, ciclo_fat_inicio: number, ciclo_fat_fim: number, catalogo_atividades?: string[] }
 type OrdemServico = { id: string, contract_id: string, codigo: string, descricao: string, status_ativa: boolean, horas_previstas: number }
@@ -72,11 +73,21 @@ const getCycleBoundsForContract = (cInicio: number, cFim: number, monthStr: stri
 
 export function AdminDashboard() {
   const { theme, toggle } = useTheme()
+  const { isFinanceiro } = usePerfil()
   const [menuAtivo, setMenuAtivo] = useState('contratos')
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
 
   const [consultores, setConsultores] = useState<Consultor[]>([])
+  const [equipeCompleta, setEquipeCompleta] = useState<Consultor[]>([])
+
+  // Se for Financeiro, força a aba inicial para Folha (Mensal) e bloqueia abas restritas
+  useEffect(() => {
+    const abasPermitidasFinanceiro = ['resumo-consultor', 'dash-global', 'dash-mensal', 'faturamento-cliente'];
+    if (isFinanceiro && !abasPermitidasFinanceiro.includes(menuAtivo)) {
+      setMenuAtivo('dash-mensal');
+    }
+  }, [isFinanceiro, menuAtivo])
   
   // 🌟 FASE 4: Estados para Criação/Edição de Consultores Convidados
   const [isNovoConsultorModalOpen, setIsNovoConsultorModalOpen] = useState(false)
@@ -501,14 +512,20 @@ export function AdminDashboard() {
 
            // 🌟 CORREÇÃO: Se houver QUALQUER diferença (sobra ou déficit negativo), entra nos Ajustes
            if (Math.abs(aloc.horas_disponiveis - gasto) > 0.01) {
+               const osObj = aloc.os_id ? osList.find(o => o.id === aloc.os_id) : null;
+               const osLabel = osObj ? (osObj.descricao ? `${osObj.codigo} - ${osObj.descricao}` : osObj.codigo) : null;
+
                ajustes.push({
                    alocId: aloc.id,
                    consultorNome: consultores.find(c => c.id === aloc.user_id)?.nome || 'Desconhecido',
                    contratoCodigo: cObj.codigo,
+                   contratoNome: cObj.nome,
+                   osCodigo: osLabel,
                    atividade: aloc.atividade,
                    mes: aloc.mes,
                    ano: aloc.ano,
                    orcado: aloc.horas_disponiveis,
+                   horasAntesReguaExistente: aloc.horas_antes_regua,
                    gasto: gasto,
                    diferenca: aloc.horas_disponiveis - gasto
                });
@@ -518,6 +535,8 @@ export function AdminDashboard() {
                    resumoMap.set(key, {
                        consultorNome: consultores.find(c => c.id === aloc.user_id)?.nome || 'Desconhecido',
                        contratoCodigo: cObj.codigo,
+                       contratoNome: cObj.nome,
+                       osCodigo: osLabel,
                        mes: aloc.mes,
                        ano: aloc.ano,
                        orcadoTotal: 0,
@@ -567,7 +586,8 @@ export function AdminDashboard() {
                        itemId: item.id,
                        consultorNome: consultores.find(c => c.id === item.user_id)?.nome || 'Desconhecido',
                        contratoCodigo: cObj.codigo,
-                       osCodigo: osObj.codigo,
+                       contratoNome: cObj.nome,
+                       osCodigo: osObj.descricao ? `${osObj.codigo} - ${osObj.descricao}` : osObj.codigo,
                        orcado: item.horas_teto,
                        novoTeto: totalAlocadoCorrigido,
                        diferenca: item.horas_teto - totalAlocadoCorrigido
@@ -587,7 +607,10 @@ export function AdminDashboard() {
      setLiquidandoRegua(true);
      try {
         const promises = reguaAjustesData.map(item =>
-           supabase.from('alocacoes').update({ horas_disponiveis: item.gasto }).eq('id', item.alocId)
+           supabase.from('alocacoes').update({
+              horas_disponiveis: item.gasto,
+              horas_antes_regua: item.horasAntesReguaExistente != null ? Number(item.horasAntesReguaExistente) : Number(item.orcado)
+           }).eq('id', item.alocId)
         );
         const promisesBase = reguaBaseAjustesData.map(item =>
            supabase.from('linha_base_items').update({ horas_teto: item.novoTeto }).eq('id', item.itemId)
@@ -595,8 +618,8 @@ export function AdminDashboard() {
         
         await Promise.all([...promises, ...promisesBase]);
         
-        await registrarLog("Saldos Liquidados e Ajustados", `Foram equalizadas ${reguaAjustesData.length} alocações no banco de dados e ajustados ${reguaBaseAjustesData.length} tetos de Linha de Base (Pequenos Suportes).`);
-        toast.success(`Régua passada com sucesso! Todos os déficits e sobras foram corrigidos.`);
+        await registrarLog("Saldos Liquidados e Ajustados", `Foram equalizadas ${reguaAjustesData.length} alocações no banco de dados (preservando o saldo original no histórico) e ajustados ${reguaBaseAjustesData.length} tetos de Linha de Base (Pequenos Suportes).`);
+        toast.success(`Régua passada com sucesso! Os saldos liquidados ficaram salvos no histórico de contratos.`);
         setIsReguaModalOpen(false);
         await carregarTudoParaDash();
      } catch (error) {
@@ -610,9 +633,14 @@ export function AdminDashboard() {
 
   async function registrarLog(acao: string, detalhes: string) {
      const { data: authData } = await supabase.auth.getUser();
-     const gestor = authData.user?.email?.split('@')[0] || 'Gestor Admin';
-     await supabase.from('logs_auditoria').insert([{ gestor_nome: gestor, acao, detalhes }]);
-     carregarLogs();
+     const uid = authData.user?.id;
+     const perfilEncontrado = equipeCompleta.find(u => u.id === uid) || consultores.find(u => u.id === uid);
+     const sufixoPerfil = perfilEncontrado?.perfil === 'financeiro' ? ' (Financeiro)' : '';
+     const operador = perfilEncontrado?.nome
+       ? `${perfilEncontrado.nome}${sufixoPerfil}`
+       : (authData.user?.email?.split('@')[0] || 'Gestor Admin');
+     await supabase.from('logs_auditoria').insert([{ gestor_nome: operador, acao, detalhes }]);
+     if (!isFinanceiro) carregarLogs();
   }
 
   async function carregarLogs() {
@@ -627,11 +655,13 @@ export function AdminDashboard() {
   async function carregarDadosDoBanco() {
     try {
       setLoading(true)
-      const { data: dbCons } = await supabase.from('consultores').select('id, nome, horas_minimas_mes, avatar_url, status_ativo, is_convidado, em_recesso').order('nome')
+      const { data: dbCons } = await supabase.from('consultores').select('id, nome, horas_minimas_mes, avatar_url, status_ativo, is_convidado, em_recesso, especialidade, perfil').order('nome')
       const { data: dbCont } = await supabase.from('contratos').select('*').order('codigo')
       const { data: dbOs } = await supabase.from('ordens_servico').select('*').order('created_at', { ascending: false })
       
-      setConsultores(dbCons || [])
+      setEquipeCompleta(dbCons || [])
+      // Oculta usuários do perfil 'financeiro' de todas as matrizes, gráficos e listas de engenharia
+      setConsultores((dbCons || []).filter(c => c.perfil !== 'financeiro'))
       setContratos((dbCont || []).map(c => ({ 
         ...c, status_ativo: c.status_ativo === true, tipo: c.tipo || 'horas', fonte_pagamento: c.fonte_pagamento || 'EC',
         teto_global_horas: c.teto_global_horas || 0,
@@ -2014,6 +2044,151 @@ export function AdminDashboard() {
     }
   }, [allTimesheets, allAlocacoes, dashMes, dashAno, dashContratosSelecionados, dashOs, dashConsultor, consultores, dashVisaoTipos, contratosVisao, contratos, osList, modoDataFiltro, dataInicioCustom, dataFimCustom])
 
+  // 🌟 FASE 3: Motor do Gráfico de Ondas (Histórico Consolidado de Contratos + Saldo Salvo na Régua por Consultor)
+  const [ondasQtdMeses, setOndasQtdMeses] = useState<string>('6')
+
+  const historicoOndasContratos = useMemo(() => {
+    const qtd = parseInt(ondasQtdMeses) || 6;
+    const endMes = parseInt(dashMes);
+    const endAno = parseInt(dashAno);
+    const endTotalMonths = endAno * 12 + endMes;
+
+    const contratosAlvo = (dashContratosSelecionados.length > 0
+      ? contratosVisao.filter(c => dashContratosSelecionados.includes(c.id))
+      : contratosVisao
+    ).filter(c => c.tipo !== 'fechado');
+
+    const consultoresAlvo = dashConsultor !== 'todos'
+      ? consultores.filter(c => c.id === dashConsultor)
+      : consultores;
+
+    const acumuladoConsultoresMap = new Map<string, {
+      id: string;
+      nome: string;
+      orcadoTotal: number;
+      gastoTotal: number;
+      saldoTotal: number;
+      saldoSalvoRegua: number;
+    }>();
+
+    const serieMensal = Array.from({ length: qtd }).map((_, idx) => {
+      const offset = (qtd - 1) - idx;
+      const targetTotal = endTotalMonths - offset;
+      const cMes = ((targetTotal % 12) + 12) % 12;
+      const cAno = Math.floor(targetTotal / 12);
+      const cMesStr = cMes.toString();
+      const cAnoStr = cAno.toString();
+
+      let orcadoCiclo = 0;
+      let gastoCiclo = 0;
+      let teveReguaNoCiclo = false;
+      const breakdownConsultores: Array<{
+        id: string;
+        nome: string;
+        orcado: number;
+        gasto: number;
+        saldo: number;
+        teveRegua: boolean;
+      }> = [];
+
+      consultoresAlvo.forEach(cons => {
+        let orcadoCons = 0;
+        let gastoCons = 0;
+        let reguaCons = false;
+
+        contratosAlvo.forEach(cont => {
+          let alocs = allAlocacoes.filter(a =>
+            a.user_id === cons.id &&
+            a.contract_id === cont.id &&
+            a.mes === cMesStr &&
+            a.ano === cAnoStr &&
+            a.atividade !== 'Preço Fechado (Medição)'
+          );
+          if (dashOs !== 'todas') alocs = alocs.filter(a => a.os_id === dashOs);
+
+          alocs.forEach(a => {
+            if (a.horas_antes_regua != null) {
+              orcadoCons += Number(a.horas_antes_regua);
+              reguaCons = true;
+              teveReguaNoCiclo = true;
+            } else {
+              orcadoCons += Number(a.horas_disponiveis || 0);
+            }
+          });
+
+          const cb = getCycleBoundsForContract(cont.ciclo_inicio, cont.ciclo_fim, cMesStr, cAnoStr);
+          let times = allTimesheets.filter(t =>
+            t.user_id === cons.id &&
+            t.contract_id === cont.id &&
+            new Date(t.start_at).getTime() >= cb.start &&
+            new Date(t.start_at).getTime() <= cb.end
+          );
+          if (dashOs !== 'todas') times = times.filter(t => t.os_id === dashOs);
+
+          gastoCons += times.reduce((s, t) => s + ((new Date(t.end_at || Date.now()).getTime() - new Date(t.start_at).getTime()) / 3600000), 0);
+        });
+
+        const saldoCons = orcadoCons - gastoCons;
+
+        if (orcadoCons > 0 || gastoCons > 0) {
+          orcadoCiclo += orcadoCons;
+          gastoCiclo += gastoCons;
+
+          breakdownConsultores.push({
+            id: cons.id,
+            nome: cons.nome,
+            orcado: Number(orcadoCons.toFixed(1)),
+            gasto: Number(gastoCons.toFixed(1)),
+            saldo: Number(saldoCons.toFixed(1)),
+            teveRegua: reguaCons,
+          });
+
+          if (!acumuladoConsultoresMap.has(cons.id)) {
+            acumuladoConsultoresMap.set(cons.id, {
+              id: cons.id,
+              nome: cons.nome,
+              orcadoTotal: 0,
+              gastoTotal: 0,
+              saldoTotal: 0,
+              saldoSalvoRegua: 0,
+            });
+          }
+          const acc = acumuladoConsultoresMap.get(cons.id)!;
+          acc.orcadoTotal += orcadoCons;
+          acc.gastoTotal += gastoCons;
+          acc.saldoTotal += saldoCons;
+          if (reguaCons) acc.saldoSalvoRegua += saldoCons;
+        }
+      });
+
+      breakdownConsultores.sort((a, b) => b.saldo - a.saldo);
+      const saldoLiquidoCiclo = orcadoCiclo - gastoCiclo;
+
+      return {
+        name: `${MESES_NOME[cMes].substring(0, 3)}/${cAnoStr.substring(2)}`,
+        cicloCompleto: `${MESES_NOME[cMes]}/${cAnoStr}`,
+        orcado: Number(orcadoCiclo.toFixed(1)),
+        consumido: Number(gastoCiclo.toFixed(1)),
+        saldo: Number(Math.max(0, saldoLiquidoCiclo).toFixed(1)),
+        saldoReal: Number(saldoLiquidoCiclo.toFixed(1)),
+        teveReguaNoCiclo,
+        breakdownConsultores,
+      };
+    });
+
+    const rankingSaldoConsultores = Array.from(acumuladoConsultoresMap.values())
+      .map(c => ({
+        ...c,
+        orcadoTotal: Number(c.orcadoTotal.toFixed(1)),
+        gastoTotal: Number(c.gastoTotal.toFixed(1)),
+        saldoTotal: Number(c.saldoTotal.toFixed(1)),
+        saldoSalvoRegua: Number(c.saldoSalvoRegua.toFixed(1)),
+      }))
+      .sort((a, b) => b.saldoTotal - a.saldoTotal);
+
+    return { serieMensal, rankingSaldoConsultores };
+  }, [ondasQtdMeses, dashMes, dashAno, dashContratosSelecionados, contratosVisao, dashConsultor, consultores, dashOs, allAlocacoes, allTimesheets])
+
   const exportarPainelConsultor = async (tipo: 'detalhada' | 'consolidada') => {
     const cObj = consultores.find(c => c.id === resConsId);
     if (!cObj) return;
@@ -2078,12 +2253,23 @@ export function AdminDashboard() {
        sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10B981' } };
 
        resumoConsultorData?.contratosListados.forEach(ct => {
-          sheet.addRow({
-             cod_contrato: ct.codigo, nome_contrato: ct.nome,
-             orcado: ct.ilimitado ? 'Ilimitado' : `${ct.orcado.toFixed(1)}h`,
-             gasto: `${ct.gasto.toFixed(1)}h`,
-             saldo: ct.ilimitado ? '-' : `${(ct.orcado - ct.gasto).toFixed(1)}h`
+          const orcadoVal = Number(ct.totalOrcado ?? ct.orcado ?? 0);
+          const gastoVal = Number(ct.totalGasto ?? ct.gasto ?? 0);
+          const isFechado = Boolean(ct.hasFechado);
+          const saldoVal = isFechado ? (100 - orcadoVal - gastoVal) : (orcadoVal - gastoVal);
+
+          const row = sheet.addRow({
+             cod_contrato: ct.codigo,
+             nome_contrato: ct.nome,
+             orcado: isFechado ? Number((orcadoVal / 100).toFixed(4)) : Number(orcadoVal.toFixed(1)),
+             gasto: isFechado ? Number((gastoVal / 100).toFixed(4)) : Number(gastoVal.toFixed(1)),
+             saldo: isFechado ? Number((saldoVal / 100).toFixed(4)) : Number(saldoVal.toFixed(1))
           });
+
+          const formatoCelula = isFechado ? '0.0%' : '0.0';
+          row.getCell('orcado').numFmt = formatoCelula;
+          row.getCell('gasto').numFmt = formatoCelula;
+          row.getCell('saldo').numFmt = formatoCelula;
        });
     }
     
@@ -2095,6 +2281,10 @@ export function AdminDashboard() {
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     saveAs(blob, `Relatorio_${tipo}_${cObj.nome.split(' ')[0]}_${MESES_NOME[parseInt(resConsMes)]}_${resConsAno}.xlsx`);
+    await registrarLog(
+      "Extração de Relatório (Painel Consultor)",
+      `Extraída planilha ${tipo.toUpperCase()} do(a) consultor(a) "${cObj.nome}" referente ao período ${modoDataFiltro === 'ciclo' ? `${MESES_NOME[parseInt(resConsMes)]}/${resConsAno}` : `${dataInicioCustom.split('-').reverse().join('/')} até ${dataFimCustom.split('-').reverse().join('/')}`}.`
+    );
   }
   // 🌟 FASE 5: Motor Hierárquico do Painel do Consultor
   const resumoConsultorData = useMemo(() => {
@@ -2350,44 +2540,64 @@ export function AdminDashboard() {
     sheet.getColumn('D').width = 20;
     consultoresAtivos.forEach((_, i) => sheet.getColumn(5 + i).width = 15);
 
-    // Preenchimento dos Dados
+    // Preenchimento dos Dados (Números nativos sem 'h' e % numérico)
     contratosVisao.forEach(cont => {
        const osDoContrato = osList.filter(o => o.contract_id === cont.id);
        
-       if (osDoContrato.length > 0) {
-          osDoContrato.forEach(os => {
-             const rowValues = [cont.codigo, cont.nome, cont.fonte_pagamento, os.codigo];
-             consultoresAtivos.forEach(cons => {
-                const cb = getCycleBoundsForContract(cont.ciclo_inicio, cont.ciclo_fim, dashMes, dashAno);
-                const tAtiv = allTimesheets.filter(t => t.user_id === cons.id && t.contract_id === cont.id && t.os_id === os.id && new Date(t.start_at).getTime() >= cb.start && new Date(t.start_at).getTime() <= cb.end);
-                const gasto = tAtiv.reduce((sum, t) => sum + (new Date(t.end_at!).getTime() - new Date(t.start_at).getTime()), 0) / 3600000;
-                
-                const isFechado = allAlocacoes.some(a => a.user_id === cons.id && a.contract_id === cont.id && a.mes === dashMes && a.ano === dashAno && a.atividade === 'Preço Fechado (Medição)');
-                if (isFechado) {
-                   const med = allMedicoes.find(m => m.user_id === cons.id && m.contract_id === cont.id && m.mes === dashMes && m.ano === dashAno);
-                   rowValues.push((med?.percentual || 0) + '%');
-                } else {
-                   rowValues.push(gasto > 0 ? gasto.toFixed(1) + 'h' : '-');
-                }
-             });
-             sheet.addRow(rowValues);
-          });
-       } else {
-          const rowValues = [cont.codigo, cont.nome, cont.fonte_pagamento, '-'];
-          consultoresAtivos.forEach(cons => {
+       const adicionarLinhaFormatada = (os: OrdemServico | null) => {
+          const rowValues: any[] = [cont.codigo, cont.nome, cont.fonte_pagamento, os ? os.codigo : '-'];
+          const colFormats: Record<number, string> = {};
+
+          consultoresAtivos.forEach((cons, idx) => {
+             const colIndex = 5 + idx;
              const cb = getCycleBoundsForContract(cont.ciclo_inicio, cont.ciclo_fim, dashMes, dashAno);
-             const tAtiv = allTimesheets.filter(t => t.user_id === cons.id && t.contract_id === cont.id && new Date(t.start_at).getTime() >= cb.start && new Date(t.start_at).getTime() <= cb.end);
+             const tAtiv = allTimesheets.filter(t =>
+                t.user_id === cons.id &&
+                t.contract_id === cont.id &&
+                (os ? t.os_id === os.id : true) &&
+                new Date(t.start_at).getTime() >= cb.start &&
+                new Date(t.start_at).getTime() <= cb.end
+             );
              const gasto = tAtiv.reduce((sum, t) => sum + (new Date(t.end_at!).getTime() - new Date(t.start_at).getTime()), 0) / 3600000;
              
-             const isFechado = allAlocacoes.some(a => a.user_id === cons.id && a.contract_id === cont.id && a.mes === dashMes && a.ano === dashAno && a.atividade === 'Preço Fechado (Medição)');
+             const isFechado = allAlocacoes.some(a =>
+                a.user_id === cons.id &&
+                a.contract_id === cont.id &&
+                (os ? a.os_id === os.id : true) &&
+                a.mes === dashMes &&
+                a.ano === dashAno &&
+                a.atividade === 'Preço Fechado (Medição)'
+             ) || cont.tipo === 'fechado';
+
              if (isFechado) {
-                const med = allMedicoes.find(m => m.user_id === cons.id && m.contract_id === cont.id && m.mes === dashMes && m.ano === dashAno);
-                rowValues.push((med?.percentual || 0) + '%');
+                const med = allMedicoes.find(m =>
+                   m.user_id === cons.id &&
+                   m.contract_id === cont.id &&
+                   (os ? m.os_id === os.id : true) &&
+                   m.mes === dashMes &&
+                   m.ano === dashAno
+                );
+                const perc = Number(med?.percentual || 0);
+                rowValues.push(Number((perc / 100).toFixed(4)));
+                colFormats[colIndex] = '0.0%';
+             } else if (gasto > 0) {
+                rowValues.push(Number(gasto.toFixed(1)));
+                colFormats[colIndex] = '0.0';
              } else {
-                rowValues.push(gasto > 0 ? gasto.toFixed(1) + 'h' : '-');
+                rowValues.push('-');
              }
           });
-          sheet.addRow(rowValues);
+
+          const addedRow = sheet.addRow(rowValues);
+          Object.entries(colFormats).forEach(([colIdx, fmt]) => {
+             addedRow.getCell(Number(colIdx)).numFmt = fmt;
+          });
+       };
+
+       if (osDoContrato.length > 0) {
+          osDoContrato.forEach(os => adicionarLinhaFormatada(os));
+       } else {
+          adicionarLinhaFormatada(null);
        }
     });
 
@@ -2405,6 +2615,10 @@ export function AdminDashboard() {
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     saveAs(blob, `Matriz_Consolidada_${MESES_NOME[parseInt(dashMes)]}_${dashAno}.xlsx`);
+    await registrarLog(
+      "Extração de Folha (Matriz Consolidada)",
+      `Extraída a Matriz Consolidada da Folha de Pagamento referente ao ciclo ${MESES_NOME[parseInt(dashMes)]}/${dashAno} (Divisão: ${dashFonte}).`
+    );
   };
 
   const exportarMatrizGestao = async () => {
@@ -2461,22 +2675,25 @@ export function AdminDashboard() {
        sheet.getColumn(startCol + 2).width = 12;
     });
 
-    const processarLinhaConsultores = (cont: Contrato, os: OrdemServico | null, rowValues: any[]) => {
-      consultoresAtivos.forEach(cons => {
+    const processarLinhaConsultores = (cont: Contrato, os: OrdemServico | null, rowValues: any[], colFormats: Record<number, string>) => {
+      consultoresAtivos.forEach((cons, idx) => {
+         const startCol = 5 + (idx * 3);
          const cb = getCycleBoundsForContract(cont.ciclo_inicio, cont.ciclo_fim, dashMes, dashAno);
-         const isFechado = allAlocacoes.some(a => a.user_id === cons.id && a.contract_id === cont.id && a.mes === dashMes && a.ano === dashAno && a.atividade === 'Preço Fechado (Medição)') || cont.tipo === 'fechado';
-         
-         // 🌟 FASE 2: FIM DO INFINITO NA EXPORTAÇÃO EXECUTIVA
-         const isSuportes = false;
+         const isFechado = allAlocacoes.some(a =>
+            a.user_id === cons.id &&
+            a.contract_id === cont.id &&
+            (os ? a.os_id === os.id : true) &&
+            a.mes === dashMes &&
+            a.ano === dashAno &&
+            a.atividade === 'Preço Fechado (Medição)'
+         ) || cont.tipo === 'fechado';
 
          if (isFechado) {
             const pM = parseInt(dashMes); 
             const pA = parseInt(dashAno);
             
-            // Previsto: O que está medindo AGORA neste mês
             const previsto = allMedicoes.find(m => m.user_id === cons.id && m.contract_id === cont.id && (os ? m.os_id === os.id : true) && m.mes === dashMes && m.ano === dashAno)?.percentual || 0;
             
-            // Medido: O que foi medido no PASSADO
             const medidoHistorico = allMedicoes.filter(m => {
                 if (m.user_id !== cons.id || m.contract_id !== cont.id) return false;
                 if (os && m.os_id !== os.id) return false;
@@ -2487,32 +2704,44 @@ export function AdminDashboard() {
             const saldo = 100 - previsto - medidoHistorico;
 
             if (previsto > 0 || medidoHistorico > 0) {
-               rowValues.push(`${previsto}%`, `${medidoHistorico}%`, `${saldo}%`);
+               rowValues.push(
+                  Number((previsto / 100).toFixed(4)),
+                  Number((medidoHistorico / 100).toFixed(4)),
+                  Number((saldo / 100).toFixed(4))
+               );
+               colFormats[startCol] = '0.0%';
+               colFormats[startCol + 1] = '0.0%';
+               colFormats[startCol + 2] = '0.0%';
             } else {
                rowValues.push('-', '-', '-');
             }
          } else {
-            // Lógica para Contratos em Horas
             const tAtiv = allTimesheets.filter(t => t.user_id === cons.id && t.contract_id === cont.id && (os ? t.os_id === os.id : true) && new Date(t.start_at).getTime() >= cb.start && new Date(t.start_at).getTime() <= cb.end);
             const gasto = tAtiv.reduce((sum, t) => sum + (new Date(t.end_at!).getTime() - new Date(t.start_at).getTime()), 0) / 3600000;
             
             const aloc = allAlocacoes.filter(a => a.user_id === cons.id && a.contract_id === cont.id && (os ? a.os_id === os.id : true) && a.mes === dashMes && a.ano === dashAno);
             const previsto = aloc.reduce((sum, a) => sum + Number(a.horas_disponiveis), 0);
 
-            if (isSuportes) {
-               if (gasto > 0) rowValues.push(`${gasto.toFixed(1)}h`, `${gasto.toFixed(1)}h`, `0.0h`);
-               else rowValues.push('-', '-', '-');
-            } else {
-               if (previsto > 0 || gasto > 0) {
-                 const saldo = previsto - gasto;
-                 rowValues.push(
-                    previsto > 0 ? `${previsto.toFixed(1)}h` : '-',
-                    gasto > 0 ? `${gasto.toFixed(1)}h` : '-',
-                    `${saldo.toFixed(1)}h`
-                 );
+            if (previsto > 0 || gasto > 0) {
+               const saldo = previsto - gasto;
+               if (previsto > 0) {
+                  rowValues.push(Number(previsto.toFixed(1)));
+                  colFormats[startCol] = '0.0';
                } else {
-                 rowValues.push('-', '-', '-');
+                  rowValues.push('-');
                }
+
+               if (gasto > 0) {
+                  rowValues.push(Number(gasto.toFixed(1)));
+                  colFormats[startCol + 1] = '0.0';
+               } else {
+                  rowValues.push('-');
+               }
+
+               rowValues.push(Number(saldo.toFixed(1)));
+               colFormats[startCol + 2] = '0.0';
+            } else {
+               rowValues.push('-', '-', '-');
             }
          }
       });
@@ -2523,13 +2752,21 @@ export function AdminDashboard() {
        if (osDoContrato.length > 0) {
           osDoContrato.forEach(os => {
              const rowValues: any[] = [cont.codigo, cont.nome, cont.fonte_pagamento, os.codigo];
-             processarLinhaConsultores(cont, os, rowValues);
-             sheet.addRow(rowValues);
+             const colFormats: Record<number, string> = {};
+             processarLinhaConsultores(cont, os, rowValues, colFormats);
+             const addedRow = sheet.addRow(rowValues);
+             Object.entries(colFormats).forEach(([colIdx, fmt]) => {
+                addedRow.getCell(Number(colIdx)).numFmt = fmt;
+             });
           });
        } else {
           const rowValues: any[] = [cont.codigo, cont.nome, cont.fonte_pagamento, '-'];
-          processarLinhaConsultores(cont, null, rowValues);
-          sheet.addRow(rowValues);
+          const colFormats: Record<number, string> = {};
+          processarLinhaConsultores(cont, null, rowValues, colFormats);
+          const addedRow = sheet.addRow(rowValues);
+          Object.entries(colFormats).forEach(([colIdx, fmt]) => {
+             addedRow.getCell(Number(colIdx)).numFmt = fmt;
+          });
        }
     });
 
@@ -2546,6 +2783,10 @@ export function AdminDashboard() {
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     saveAs(blob, `Matriz_Executiva_Painel_${MESES_NOME[parseInt(dashMes)]}_${dashAno}.xlsx`);
+    await registrarLog(
+      "Extração de Painel Contratos (Visão Executiva)",
+      `Extraída a Matriz Executiva (3 Colunas) do Painel de Contratos referente ao ciclo ${MESES_NOME[parseInt(dashMes)]}/${dashAno} (Divisão: ${dashFonte}).`
+    );
   };
 
   const exportarExcel = async (isFaturamento: boolean = false) => {
@@ -2626,6 +2867,15 @@ export function AdminDashboard() {
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     saveAs(blob, `Engeprice_${isFaturamento ? 'Faturamento' : 'Pagamento'}_${MESES_NOME[parseInt(isFaturamento ? fatMes : dashMes)]}_${isFaturamento ? fatAno : dashAno}.xlsx`);
+    const refMes = MESES_NOME[parseInt(isFaturamento ? fatMes : dashMes)];
+    const refAno = isFaturamento ? fatAno : dashAno;
+    const periodoTxt = modoDataFiltro === 'ciclo'
+      ? `ciclo ${refMes}/${refAno}`
+      : `intervalo ${dataInicioCustom.split('-').reverse().join('/')} a ${dataFimCustom.split('-').reverse().join('/')}`;
+    await registrarLog(
+      isFaturamento ? "Extração de Faturamento (Clientes)" : "Extração de Folha (Detalhada)",
+      `Extraída planilha detalhada de ${isFaturamento ? 'Faturamento Comercial (Clientes)' : 'Folha de Pagamento (Equipe)'} (${registros.length} lançamentos) do ${periodoTxt}.`
+    );
   };
 
   const MAPEAMENTO_TIPOS: Record<string, string> = {
@@ -2717,21 +2967,25 @@ export function AdminDashboard() {
         
         {/* ITENS DO MENU */}
         <nav className={`p-4 flex-1 space-y-6 overflow-y-auto min-h-0 overflow-x-hidden scrollbar-none ${!isAdminSidebarOpen ? 'px-2' : ''}`}>
-          <div>
-            {isAdminSidebarOpen ? <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-3 mb-2">Engenharia</p> : <div className="h-px bg-border w-full my-2"></div>}
-            <div className="space-y-1">
-              <button onClick={() => setMenuAtivo('contratos')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'contratos' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Contratos de Clientes" : ""}><Briefcase className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Contratos de Clientes</span>}</button>
-              <button onClick={() => setMenuAtivo('os')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'os' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Ordens de Serviço (OS)" : ""}><FolderTree className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Ordens de Serviço</span>}</button>
-              <button onClick={() => setMenuAtivo('equipe')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'equipe' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Equipe & Acessos" : ""}><Users className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Equipe & Acessos</span>}</button>
-            </div>
-          </div>
-          <div>
-            {isAdminSidebarOpen ? <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-3 mb-2">Lançamentos</p> : <div className="h-px bg-border w-full my-2"></div>}
-            <div className="space-y-1">
-              <button onClick={() => setMenuAtivo('alocacoes')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'alocacoes' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Alocação & Linha Base" : ""}><Clock className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Alocação & Base</span>}</button>
-              <button onClick={() => setMenuAtivo('gestao')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'gestao' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Ajustes de Horas (Admin)" : ""}><History className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Ajustes de Horas</span>}</button>
-            </div>
-          </div>
+          {!isFinanceiro && (
+            <>
+              <div>
+                {isAdminSidebarOpen ? <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-3 mb-2">Engenharia</p> : <div className="h-px bg-border w-full my-2"></div>}
+                <div className="space-y-1">
+                  <button onClick={() => setMenuAtivo('contratos')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'contratos' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Contratos de Clientes" : ""}><Briefcase className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Contratos de Clientes</span>}</button>
+                  <button onClick={() => setMenuAtivo('os')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'os' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Ordens de Serviço (OS)" : ""}><FolderTree className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Ordens de Serviço</span>}</button>
+                  <button onClick={() => setMenuAtivo('equipe')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'equipe' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Equipe & Acessos" : ""}><Users className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Equipe & Acessos</span>}</button>
+                </div>
+              </div>
+              <div>
+                {isAdminSidebarOpen ? <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-3 mb-2">Lançamentos</p> : <div className="h-px bg-border w-full my-2"></div>}
+                <div className="space-y-1">
+                  <button onClick={() => setMenuAtivo('alocacoes')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'alocacoes' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Alocação & Linha Base" : ""}><Clock className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Alocação & Base</span>}</button>
+                  <button onClick={() => setMenuAtivo('gestao')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'gestao' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Ajustes de Horas (Admin)" : ""}><History className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Ajustes de Horas</span>}</button>
+                </div>
+              </div>
+            </>
+          )}
           <div>
             {isAdminSidebarOpen ? <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-3 mb-2">Indicadores</p> : <div className="h-px bg-border w-full my-2"></div>}
             <div className="space-y-1">
@@ -2746,28 +3000,37 @@ export function AdminDashboard() {
               <button onClick={() => setMenuAtivo('faturamento-cliente')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'faturamento-cliente' ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'}`} title={!isAdminSidebarOpen ? "Exportar Clientes" : ""}><Receipt className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Exportar Clientes</span>}</button>
             </div>
           </div>
-          <div>
-            {isAdminSidebarOpen ? <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-3 mb-2">Alertas e Registros</p> : <div className="h-px bg-border w-full my-2"></div>}
-            <div className="space-y-1">
-              <button onClick={() => setMenuAtivo('alertas')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors bg-red-500/5 ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'alertas' ? 'bg-red-500! text-white' : 'text-red-600 hover:bg-red-500/10'}`} title={!isAdminSidebarOpen ? "Radar de Alertas" : ""}><AlertTriangle className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Radar de Alertas</span>}</button>
-              <button onClick={() => setMenuAtivo('log-alteracoes')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors bg-slate-500/10 ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'log-alteracoes' ? 'bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-500/20'}`} title={!isAdminSidebarOpen ? "Log de Alterações" : ""}><TerminalSquare className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Log de Alterações</span>}</button>
+          {!isFinanceiro && (
+            <div>
+              {isAdminSidebarOpen ? <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-3 mb-2">Alertas e Registros</p> : <div className="h-px bg-border w-full my-2"></div>}
+              <div className="space-y-1">
+                <button onClick={() => setMenuAtivo('alertas')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors bg-red-500/5 ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'alertas' ? 'bg-red-500! text-white' : 'text-red-600 hover:bg-red-500/10'}`} title={!isAdminSidebarOpen ? "Radar de Alertas" : ""}><AlertTriangle className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Radar de Alertas</span>}</button>
+                <button onClick={() => setMenuAtivo('log-alteracoes')} className={`w-full px-3 py-2 text-xs font-medium rounded-lg flex items-center transition-colors bg-slate-500/10 ${!isAdminSidebarOpen ? 'justify-center' : 'gap-2.5 text-left'} ${menuAtivo === 'log-alteracoes' ? 'bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-500/20'}`} title={!isAdminSidebarOpen ? "Log de Alterações" : ""}><TerminalSquare className="w-4 h-4 shrink-0"/> {isAdminSidebarOpen && <span className="truncate">Log de Alterações</span>}</button>
+              </div>
             </div>
-          </div>
+          )}
         </nav>
         
         {/* RODAPÉ DO MENU */}
         <div className={`p-4 border-t flex items-center bg-muted/40 shrink-0 ${!isAdminSidebarOpen ? 'justify-center flex-col gap-3' : 'justify-between'}`}>
-          <div className="flex items-center gap-2 bg-primary/10 p-1.5 px-3 rounded-xl border border-primary/20 shrink-0">
-            <UserCog className="w-4 h-4 text-primary animate-pulse shrink-0" />
-            {isAdminSidebarOpen && <span className="text-[11px] font-black text-primary uppercase tracking-wider">Admin</span>}
+          <div className={`flex items-center gap-2 p-1.5 px-3 rounded-xl border shrink-0 ${isFinanceiro ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-primary/10 border-primary/20'}`}>
+            <UserCog className={`w-4 h-4 animate-pulse shrink-0 ${isFinanceiro ? 'text-emerald-600' : 'text-primary'}`} />
+            {isAdminSidebarOpen && (
+              <span className={`text-[11px] font-black uppercase tracking-wider ${isFinanceiro ? 'text-emerald-700 dark:text-emerald-400' : 'text-primary'}`}>
+                {isFinanceiro ? 'Financeiro' : 'Admin'}
+              </span>
+            )}
           </div>
 
           <div className={`flex items-center gap-1.5 ${!isAdminSidebarOpen ? 'flex-col' : ''}`}>
-            <Button size="icon" variant="outline" onClick={() => { toast.info("Atualizando painel administrativo..."); setTimeout(() => window.location.reload(), 300); }} title="Atualizar Aplicativo (Ctrl + Shift + R)" className="w-8 h-8 rounded-full shadow-sm bg-background hover:bg-primary/10 hover:text-primary shrink-0">
+            <Button size="icon" variant="outline" onClick={() => { toast.info("Atualizando painel..."); setTimeout(() => window.location.reload(), 300); }} title="Atualizar Aplicativo" className="w-8 h-8 rounded-full shadow-sm bg-background hover:bg-primary/10 hover:text-primary shrink-0">
               <RefreshCw className="h-3.5 w-3.5" />
             </Button>
-            <Button variant="ghost" size="icon" onClick={toggle} className="rounded-full w-8 h-8 shrink-0">
+            <Button variant="ghost" size="icon" onClick={toggle} className="rounded-full w-8 h-8 shrink-0" title="Alternar Tema">
               {theme === 'dark' ? <Sun className="w-4 h-4 text-yellow-500" /> : <Moon className="w-4 h-4" />}
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => supabase.auth.signOut()} className="rounded-full w-8 h-8 text-destructive hover:bg-destructive/10 shrink-0" title="Sair da Conta">
+              <LogOut className="w-4 h-4" />
             </Button>
           </div>
         </div>
@@ -3417,7 +3680,7 @@ export function AdminDashboard() {
               {/* SUB-ABA 1: MEMBROS, ACESSOS E HORA META */}
               {subAbaEquipe === 'membros' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 w-full animate-in fade-in-50">
-                  {consultores.map(c => (
+                  {equipeCompleta.map(c => (
                     <div key={c.id} className={`border p-4 rounded-xl flex flex-col gap-4 shadow-sm transition-colors ${!c.status_ativo ? 'bg-muted/40 opacity-75' : c.is_convidado ? 'bg-amber-500/5 border-amber-500/20' : (c.em_recesso ? 'bg-blue-500/5 border-blue-500/20' : 'bg-card')}`}>
                       <div className="flex items-start justify-between">
                          {editandoConsId === c.id ? (
@@ -3468,8 +3731,42 @@ export function AdminDashboard() {
                          )}
                       </div>
 
+                      {/* 🌟 SELETOR DE CATEGORIA DE ACESSO (CONSULTOR / FINANCEIRO / ADMIN) */}
+                      {!c.is_convidado && (
+                        <div className="flex items-center justify-between bg-muted/20 px-3 py-2 rounded-lg border border-border/60 gap-2">
+                          <Label className="text-xs font-semibold text-muted-foreground">
+                            Categoria:
+                          </Label>
+                          <Select
+                            value={c.perfil || 'consultor'}
+                            onValueChange={async (novoPerfil) => {
+                              const { error } = await supabase.from('consultores').update({ perfil: novoPerfil }).eq('id', c.id);
+                              if (error) {
+                                toast.error("Erro ao alterar categoria: " + error.message);
+                                return;
+                              }
+                              toast.success(`Categoria de ${c.nome} alterada para ${novoPerfil.toUpperCase()}!`);
+                              await registrarLog(
+                                "Categoria de Acesso Alterada",
+                                `O perfil de acesso de "${c.nome}" foi alterado para [${novoPerfil.toUpperCase()}].`
+                              );
+                              carregarDadosDoBanco();
+                            }}
+                          >
+                            <SelectTrigger className="h-8 w-44 text-xs font-bold bg-background">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="consultor">👷 Consultor Técnico</SelectItem>
+                              <SelectItem value="financeiro">💼 Financeiro (Leitura)</SelectItem>
+                              <SelectItem value="admin">🛡️ Administrador</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+
                       {/* 🌟 CAMPO DE HORA META DO CONSULTOR COM BOTÃO DE CONFIRMAÇÃO */}
-                      {!c.is_convidado && (() => {
+                      {!c.is_convidado && c.perfil !== 'financeiro' && (() => {
                         const valorAtualInput = metasEdit[c.id] !== undefined ? metasEdit[c.id] : (c.horas_minimas_mes || 0);
                         const foiAlterado = metasEdit[c.id] !== undefined && metasEdit[c.id] !== (c.horas_minimas_mes || 0);
 
@@ -5094,7 +5391,7 @@ export function AdminDashboard() {
                                     {contSelecionado?.tipo === 'continuado_com_os' && <th className="p-2.5 w-32">Ordem de Serviço</th>}
                                     <th className="p-2.5">Observação</th>
                                     <th className="p-2.5 text-right w-20">Tempo</th>
-                                    <th className="p-2.5 text-center w-24">Ações</th>
+                                    {!isFinanceiro && <th className="p-2.5 text-center w-24">Ações</th>}
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y">
@@ -5117,12 +5414,14 @@ export function AdminDashboard() {
                                          )}
                                          <td className="p-2.5 text-muted-foreground italic truncate max-w-50" title={item.notes || ''}>{item.notes || '-'}</td>
                                          <td className="p-2.5 text-right font-mono font-bold text-primary">{dur.toFixed(1)}h</td>
-                                         <td className="p-2.5 text-center">
-                                            <div className="flex items-center justify-center gap-1">
-                                               <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => abrirModalEdicaoApontamento(item)}><Pencil className="w-3 h-3" /></Button>
-                                               <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-red-500 hover:bg-red-500/10" onClick={() => excluirApontamentoAdmin(item.id)}><Trash2 className="w-3 h-3" /></Button>
-                                            </div>
-                                         </td>
+                                         {!isFinanceiro && (
+                                           <td className="p-2.5 text-center">
+                                              <div className="flex items-center justify-center gap-1">
+                                                 <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={() => abrirModalEdicaoApontamento(item)}><Pencil className="w-3 h-3" /></Button>
+                                                 <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-red-500 hover:bg-red-500/10" onClick={() => excluirApontamentoAdmin(item.id)}><Trash2 className="w-3 h-3" /></Button>
+                                              </div>
+                                           </td>
+                                         )}
                                        </tr>
                                      )
                                   })}
@@ -5265,9 +5564,11 @@ export function AdminDashboard() {
                   <CardDescription>Visão geral de engenharia e custos dos contratos.</CardDescription>
                 </div>
                 <div className="flex gap-2">
-                  <Button onClick={calcularSaldosPassados} variant="outline" className="gap-1.5 text-amber-600 border-amber-600/30 hover:bg-amber-600/10 text-xs h-8 shadow-sm">
-                    <Scissors className="w-3.5 h-3.5" /> Passar a Régua (Liquidar)
-                  </Button>
+                  {!isFinanceiro && (
+                    <Button onClick={calcularSaldosPassados} variant="outline" className="gap-1.5 text-amber-600 border-amber-600/30 hover:bg-amber-600/10 text-xs h-8 shadow-sm">
+                      <Scissors className="w-3.5 h-3.5" /> Passar a Régua (Liquidar)
+                    </Button>
+                  )}
                   <Button onClick={exportarMatrizGestao} className="gap-1.5 bg-green-600 hover:bg-green-700 text-white text-xs h-8 shadow-sm">
                     <Download className="w-3.5 h-3.5" /> Exportar Visão Executiva (3 Colunas)
                   </Button>
@@ -5523,6 +5824,179 @@ export function AdminDashboard() {
                       </div>
                     </div>
                   </div>
+
+                  {/* 🌟 FASE 3: GRÁFICO DE ONDAS — HISTÓRICO CONSOLIDADO DE CONTRATOS (CONSUMIDO VS SALDO SALVO NA RÉGUA) */}
+                  <Card className="shadow-sm border-amber-500/20 overflow-hidden">
+                    <CardHeader className="bg-muted/20 border-b pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <CardTitle className="text-sm font-bold flex items-center gap-2 text-foreground">
+                          <Activity className="w-4 h-4 text-amber-600" />
+                          Histórico Consolidado em Ondas — Horas Consumidas vs. Saldo (Salvo na Régua)
+                        </CardTitle>
+                        <CardDescription className="text-xs mt-0.5">
+                          Evolução mensal dos contratos filtrados acima. Os saldos liquidados no botão &ldquo;Passar a Régua&rdquo; ficam preservados neste histórico.
+                        </CardDescription>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Label className="text-[10px] font-bold uppercase text-muted-foreground">Janela Histórica:</Label>
+                        <Select value={ondasQtdMeses} onValueChange={setOndasQtdMeses}>
+                          <SelectTrigger className="w-36 h-8 text-xs font-bold bg-background border-amber-500/40">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="3">Últimos 3 Ciclos</SelectItem>
+                            <SelectItem value="6">Últimos 6 Ciclos</SelectItem>
+                            <SelectItem value="12">Últimos 12 Ciclos</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </CardHeader>
+
+                    <CardContent className="pt-6 space-y-6">
+                      <div className="h-80 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <AreaChart data={historicoOndasContratos.serieMensal} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+                            <defs>
+                              <linearGradient id="ondaConsumido" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="5%" stopColor="#ef4444" stopOpacity={0.45} />
+                                <stop offset="95%" stopColor="#ef4444" stopOpacity={0.0} />
+                              </linearGradient>
+                              <linearGradient id="ondaSaldo" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="5%" stopColor="#10b981" stopOpacity={0.45} />
+                                <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
+                              </linearGradient>
+                            </defs>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#88888822" />
+                            <XAxis dataKey="name" tickLine={false} axisLine={false} style={{ fontSize: '11px', fontWeight: 700 }} />
+                            <YAxis tickLine={false} axisLine={false} style={{ fontSize: '11px' }} tickFormatter={(v) => `${v}h`} />
+                            <RechartsTooltip
+                              cursor={{ stroke: '#88888844', strokeWidth: 1 }}
+                              wrapperStyle={{ zIndex: 100, pointerEvents: 'none' }}
+                              content={({ active, payload }) => {
+                                if (!active || !payload || payload.length === 0) return null;
+                                const row = payload[0].payload;
+                                const list = row.breakdownConsultores || [];
+                                const gridCls = list.length > 4 ? 'grid-cols-1 sm:grid-cols-2 min-w-[440px]' : 'grid-cols-1 min-w-72';
+
+                                return (
+                                  <div className="bg-card/95 backdrop-blur-md border shadow-2xl rounded-xl p-3.5 text-xs space-y-2.5">
+                                    <div className="flex items-center justify-between gap-4 border-b pb-2">
+                                      <span className="font-black text-sm text-foreground">{row.cicloCompleto}</span>
+                                      <Badge variant="outline" className={`text-[10px] ${row.teveReguaNoCiclo ? 'bg-amber-500/10 text-amber-700 border-amber-500/30' : ''}`}>
+                                        {row.teveReguaNoCiclo ? '✂️ Saldo Salvo (Régua Passada)' : 'Ciclo Regular'}
+                                      </Badge>
+                                    </div>
+
+                                    <div className="grid grid-cols-3 gap-2 bg-muted/40 p-2 rounded-lg border text-center font-mono">
+                                      <div>
+                                        <span className="text-[9px] uppercase text-muted-foreground block font-sans">Orçado Orig.</span>
+                                        <span className="font-bold text-foreground">{row.orcado}h</span>
+                                      </div>
+                                      <div>
+                                        <span className="text-[9px] uppercase text-red-500 block font-sans">Consumido</span>
+                                        <span className="font-bold text-red-600">{row.consumido}h</span>
+                                      </div>
+                                      <div>
+                                        <span className="text-[9px] uppercase text-emerald-600 block font-sans">Saldo Ficou</span>
+                                        <span className={`font-black ${row.saldoReal < 0 ? 'text-red-500' : 'text-emerald-600'}`}>
+                                          {row.saldoReal}h
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    {list.length > 0 && (
+                                      <div className="space-y-1.5 pt-1">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                                          Saldo por Consultor neste Ciclo:
+                                        </span>
+                                        <div className={`grid gap-1.5 ${gridCls}`}>
+                                          {list.map((c: any) => (
+                                            <div key={c.id} className="flex items-center justify-between bg-muted/20 px-2.5 py-1.5 rounded border border-border/50">
+                                              <span className="font-semibold truncate max-w-36">{c.nome.split(' ').slice(0, 2).join(' ')}</span>
+                                              <div className="font-mono text-[10px] flex items-center gap-2 shrink-0">
+                                                <span className="text-muted-foreground">Gasto: {c.gasto}h</span>
+                                                <span className={`font-bold px-1.5 py-0.5 rounded ${c.saldo < 0 ? 'bg-red-500/10 text-red-600' : 'bg-emerald-500/10 text-emerald-700'}`}>
+                                                  Saldo: {c.saldo > 0 ? `+${c.saldo}` : c.saldo}h
+                                                </span>
+                                              </div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              }}
+                            />
+                            <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                            <Area
+                              type="monotone"
+                              dataKey="consumido"
+                              name="Horas Consumidas"
+                              stroke="#ef4444"
+                              strokeWidth={2.5}
+                              fillOpacity={1}
+                              fill="url(#ondaConsumido)"
+                              dot={{ r: 3, fill: '#ef4444' }}
+                            />
+                            <Area
+                              type="monotone"
+                              dataKey="saldo"
+                              name="Saldo Remanescente / Salvo na Régua"
+                              stroke="#10b981"
+                              strokeWidth={2.5}
+                              fillOpacity={1}
+                              fill="url(#ondaSaldo)"
+                              dot={{ r: 3, fill: '#10b981' }}
+                            />
+                          </AreaChart>
+                        </ResponsiveContainer>
+                      </div>
+
+                      {/* RESUMO ACUMULADO DO SALDO QUE FICOU DE CADA CONSULTOR NO PERÍODO DO GRÁFICO */}
+                      {historicoOndasContratos.rankingSaldoConsultores.length > 0 && (
+                        <div className="border-t pt-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                              <Scissors className="w-3.5 h-3.5 text-amber-600" />
+                              Total de Saldo que Ficou por Consultor (Acumulado nos {ondasQtdMeses} Ciclos Exibidos)
+                            </h4>
+                            <span className="text-[11px] text-muted-foreground">
+                              Soma de todas as sobras/déficits deixados por cada consultor nos contratos filtrados
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                            {historicoOndasContratos.rankingSaldoConsultores.map(cons => (
+                              <div key={cons.id} className="p-3 rounded-xl border bg-muted/10 flex flex-col justify-between gap-2 hover:border-primary/30 transition-colors">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-xs text-foreground truncate" title={cons.nome}>{cons.nome}</span>
+                                  <Badge
+                                    variant="outline"
+                                    className={`font-mono text-xs font-black shrink-0 ${
+                                      cons.saldoTotal < 0
+                                        ? 'bg-red-500/10 text-red-600 border-red-500/30'
+                                        : 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30'
+                                    }`}
+                                  >
+                                    {cons.saldoTotal > 0 ? `+${cons.saldoTotal}h` : `${cons.saldoTotal}h`}
+                                  </Badge>
+                                </div>
+                                <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground border-t border-dashed pt-1.5">
+                                  <span>Orçado: {cons.orcadoTotal}h</span>
+                                  <span>Gasto: {cons.gastoTotal}h</span>
+                                </div>
+                                {cons.saldoSalvoRegua !== 0 && (
+                                  <div className="text-[10px] font-mono font-semibold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded w-fit">
+                                    ✂️ Salvo na Régua: {cons.saldoSalvoRegua > 0 ? `+${cons.saldoSalvoRegua}h` : `${cons.saldoSalvoRegua}h`}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
 
                   {/* 🌟 TABELA EXECUTIVA DE SAÚDE POR CONSULTOR (VIDA ÚTIL + CICLO) */}
                   {(dashContratosSelecionados.length === 1 || (dashOs !== 'todas' && dashOs !== '')) && dashConsultor === 'todos' && (
@@ -6337,14 +6811,14 @@ export function AdminDashboard() {
                 ) : (
                    <>
                      <p className="text-sm text-muted-foreground leading-relaxed mb-3">
-                       Foram encontrados <strong className="text-foreground">{reguaData.length} agrupamentos (Consultor x Contrato)</strong> no passado com saldo global positivo (gordura).
+                       Foram encontrados <strong className="text-foreground">{reguaData.length} agrupamentos (Consultor x Contrato)</strong> no passado com diferença de saldo.
                      </p>
                      <div className="border rounded-md overflow-hidden text-xs">
                        <table className="w-full text-left">
                          <thead className="bg-muted/50">
                            <tr>
                              <th className="p-2.5 font-semibold">Consultor</th>
-                             <th className="p-2.5 font-semibold">Contrato</th>
+                             <th className="p-2.5 font-semibold">Contrato / OS</th>
                              <th className="p-2.5 font-semibold">Ciclo (Mês/Ano)</th>
                              <th className="p-2.5 text-right font-semibold">Saldo Pendente</th>
                            </tr>
@@ -6353,7 +6827,19 @@ export function AdminDashboard() {
                            {reguaData.map((r, i) => (
                              <tr key={i} className="hover:bg-muted/10">
                                <td className="p-2.5 font-medium">{r.consultorNome}</td>
-                               <td className="p-2.5 font-mono text-primary">{r.contratoCodigo}</td>
+                               <td className="p-2.5">
+                                 <div className="flex flex-col">
+                                   <span>
+                                     <span className="font-mono font-bold text-primary">{r.contratoCodigo}</span>
+                                     {r.contratoNome && <span className="text-foreground/90 font-medium"> — {r.contratoNome}</span>}
+                                   </span>
+                                   {r.osCodigo && (
+                                     <span className="text-[10px] font-bold text-amber-600 dark:text-amber-500 mt-0.5">
+                                       OS: {r.osCodigo}
+                                     </span>
+                                   )}
+                                 </div>
+                               </td>
                                <td className="p-2.5 font-mono">{MESES_NOME[parseInt(r.mes)]}/{r.ano}</td>
                                <td className="p-2.5 text-right font-bold text-amber-600">{r.saldoRemanescente.toFixed(1)}h</td>
                              </tr>
@@ -6381,7 +6867,7 @@ export function AdminDashboard() {
                        <thead className="bg-muted/50">
                          <tr>
                            <th className="p-2.5 font-semibold">Consultor</th>
-                           <th className="p-2.5 font-semibold">Contrato / Disciplina</th>
+                           <th className="p-2.5 font-semibold">Contrato / OS / Disciplina</th>
                            <th className="p-2.5 text-right font-semibold">Orçado Atual</th>
                            <th className="p-2.5 text-right font-semibold">Gasto Real</th>
                            <th className="p-2.5 text-center font-semibold w-32">Ação do Sistema</th>
@@ -6392,8 +6878,18 @@ export function AdminDashboard() {
                            <tr key={i} className="hover:bg-muted/10">
                              <td className="p-2.5 font-medium">{r.consultorNome}</td>
                              <td className="p-2.5 flex flex-col">
-                               <span className="font-mono font-bold text-primary">{r.contratoCodigo}</span>
-                               <span className="text-muted-foreground truncate max-w-64" title={r.atividade}>{r.atividade}</span>
+                               <span>
+                                 <span className="font-mono font-bold text-primary">{r.contratoCodigo}</span>
+                                 {r.contratoNome && <span className="text-foreground/90 font-medium"> — {r.contratoNome}</span>}
+                               </span>
+                               {r.osCodigo && (
+                                 <span className="text-[10px] font-bold text-amber-600 dark:text-amber-500">
+                                   OS: {r.osCodigo}
+                                 </span>
+                               )}
+                               <span className="text-muted-foreground truncate max-w-80 mt-0.5" title={r.atividade}>
+                                 ↳ {r.atividade}
+                               </span>
                              </td>
                              <td className="p-2.5 text-right font-mono">{r.orcado.toFixed(1)}h</td>
                              <td className="p-2.5 text-right font-mono text-foreground font-bold">{r.gasto.toFixed(1)}h</td>
@@ -6411,6 +6907,7 @@ export function AdminDashboard() {
                    </div>
                  </div>
               )}
+
               {/* BLOCO 3: AJUSTE DA MATRIZ (PEQUENOS SUPORTES) */}
               {reguaBaseAjustesData.length > 0 && (
                  <div className="pt-4 border-t">
@@ -6433,8 +6930,13 @@ export function AdminDashboard() {
                            <tr key={i} className="hover:bg-muted/10">
                              <td className="p-2.5 font-medium">{r.consultorNome}</td>
                              <td className="p-2.5 flex flex-col">
-                               <span className="font-mono font-bold text-primary">{r.contratoCodigo}</span>
-                               <span className="text-muted-foreground text-[10px]">{r.osCodigo}</span>
+                               <span>
+                                 <span className="font-mono font-bold text-primary">{r.contratoCodigo}</span>
+                                 {r.contratoNome && <span className="text-foreground/90 font-medium"> — {r.contratoNome}</span>}
+                               </span>
+                               <span className="text-amber-600 dark:text-amber-500 font-bold text-[10px]">
+                                 OS: {r.osCodigo}
+                               </span>
                              </td>
                              <td className="p-2.5 text-right font-mono text-red-500 line-through">{r.orcado.toFixed(1)}h</td>
                              <td className="p-2.5 text-right font-mono text-green-600 font-bold">{r.novoTeto.toFixed(1)}h</td>

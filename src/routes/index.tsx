@@ -1,5 +1,5 @@
 // src/routes/index.tsx
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect, useState, useMemo } from "react";
 import { Moon, Sun, Timer, LogOut, Check, Calendar, BarChart3, ArrowLeft, Lock, Unlock, MessageSquare, Trash2, Pencil, Briefcase, FolderTree, Wrench, Download, Loader2, RefreshCw, History, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -97,7 +97,7 @@ let urlOriginal = typeof window !== 'undefined' ? window.location.href : '';
 
 function TimesheetPage() {
   const { theme, mounted, toggle } = useTheme();
-  const { isAdmin } = usePerfil();
+  const { isAdmin, isFinanceiro } = usePerfil();
   
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<{nome: string, avatar_url: string | null} | null>(null);
@@ -802,6 +802,7 @@ function TimesheetPage() {
         { header: 'Disciplina / Escopo', key: 'atividade', width: 35 },
         { header: 'Entrada', key: 'inicio', width: 12 },
         { header: 'Saída', key: 'fim', width: 12 },
+        { header: 'Total (Horas)', key: 'horas', width: 15 },
         { header: 'Memorial Descritivo', key: 'obs', width: 50 },
       ];
 
@@ -811,26 +812,29 @@ function TimesheetPage() {
 
       let hasData = false;
       entries.forEach(t => {
-        const cObj = allConsultorContracts.find(c => c.id === t.contractId); // Usando a memória global
+        const cObj = allConsultorContracts.find(c => c.id === t.contractId);
         if (cObj) {
            const cb = getEffectivePanelBounds(cObj.ciclo_inicio, cObj.ciclo_fim);
            if (t.start >= cb.start && t.start <= cb.end) {
               hasData = true;
               const s = new Date(t.start);
               const e = t.end ? new Date(t.end) : new Date();
+              const duracaoHoras = Number(((e.getTime() - s.getTime()) / 3600000).toFixed(2));
               const osObj = osList.find(o => o.id === t.os_id);
               const osFormatada = osObj ? (osObj.descricao ? `${osObj.codigo} - ${osObj.descricao}` : osObj.codigo) : '-';
-              sheet.addRow({
+              const addedRow = sheet.addRow({
                  consultor: userProfile?.nome || user?.email?.split('@')[0] || 'Consultor',
                  data: s.toLocaleDateString('pt-BR'),
                  cod_contrato: cObj.code,
                  nome_contrato: cObj.name,
-                 os: osFormatada, // <-- Aqui está a melhoria
+                 os: osFormatada,
                  atividade: t.activity,
                  inicio: s.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
                  fim: e.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+                 horas: duracaoHoras,
                  obs: t.notes || ''
               });
+              addedRow.getCell('horas').numFmt = '0.0';
            }
         }
       });
@@ -1109,6 +1113,7 @@ function TimesheetPage() {
   );
 
   if (!user) return <Login onLoginSuccess={() => {}} />;
+  if (isFinanceiro && !showUpdatePassword) return <Navigate to="/admin" />;
 
   return (
     <div className="flex-1 flex flex-col h-full bg-background text-foreground w-full relative">
