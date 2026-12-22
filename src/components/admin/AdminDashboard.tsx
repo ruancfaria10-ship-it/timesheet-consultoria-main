@@ -1647,12 +1647,14 @@ export function AdminDashboard() {
              }
           }
 
-          // 🌟 PREPARA A INJEÇÃO NA LINHA DE BASE
-          const baseKey = `${consultor.id}_${contrato.id}_${osId || 'null'}`;
-          if (!baseUpdatesToInject.has(baseKey)) {
-              baseUpdatesToInject.set(baseKey, new Set());
+          // 🌟 PREPARA A INJEÇÃO NA LINHA DE BASE (Ignora 'Sem atividade específica' para não bugar a Matriz)
+          if (atividadeStr !== 'Sem atividade específica') {
+              const baseKey = `${consultor.id}_${contrato.id}_${osId || 'null'}`;
+              if (!baseUpdatesToInject.has(baseKey)) {
+                  baseUpdatesToInject.set(baseKey, new Set());
+              }
+              baseUpdatesToInject.get(baseKey)!.add(atividadeStr);
           }
-          baseUpdatesToInject.get(baseKey)!.add(atividadeStr);
 
         } catch (err) { errors++; }
       });
@@ -2626,11 +2628,14 @@ export function AdminDashboard() {
     const sheet = workbook.addWorksheet('Matriz Executiva');
 
     const consultoresAtivos = consultores.filter(c => c.status_ativo !== false);
+    const periodoFormatado = modoDataFiltro === 'ciclo'
+      ? `${MESES_NOME[parseInt(dashMes)]}/${dashAno}`
+      : `${dataInicioCustom.split('-').reverse().join('/')} a ${dataFimCustom.split('-').reverse().join('/')}`;
 
-    // Linha 1: Mês
-    sheet.getCell('A1').value = 'Mês:';
+    // Linha 1: Mês ou Período (Intervalo)
+    sheet.getCell('A1').value = modoDataFiltro === 'ciclo' ? 'Mês:' : 'Período:';
     sheet.getCell('A1').font = { bold: true };
-    sheet.getCell('B1').value = `${MESES_NOME[parseInt(dashMes)]}/${dashAno}`;
+    sheet.getCell('B1').value = periodoFormatado;
     
     // Linha 2: Cabeçalhos Mestres (Mesclando 3 colunas por consultor)
     sheet.mergeCells('A2:D2');
@@ -2640,7 +2645,7 @@ export function AdminDashboard() {
     sheet.getCell('A2').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF3B82F6' } };
 
     consultoresAtivos.forEach((c, i) => {
-      const startCol = 5 + (i * 3); // Calcula as colunas dinamicamente (E, H, K...)
+      const startCol = 5 + (i * 3);
       sheet.mergeCells(2, startCol, 2, startCol + 2);
       const cell = sheet.getCell(2, startCol);
       cell.value = c.nome;
@@ -2655,7 +2660,7 @@ export function AdminDashboard() {
     sheet.getCell('C3').value = 'Contratada Pela';
     sheet.getCell('D3').value = 'OS';
     
-    consultoresAtivos.forEach((c, i) => {
+    consultoresAtivos.forEach((_, i) => {
       const startCol = 5 + (i * 3);
       sheet.getCell(3, startCol).value = 'Previsto';
       sheet.getCell(3, startCol + 1).value = 'Medido / Entregue';
@@ -2678,13 +2683,13 @@ export function AdminDashboard() {
     const processarLinhaConsultores = (cont: Contrato, os: OrdemServico | null, rowValues: any[], colFormats: Record<number, string>) => {
       consultoresAtivos.forEach((cons, idx) => {
          const startCol = 5 + (idx * 3);
-         const cb = getCycleBoundsForContract(cont.ciclo_inicio, cont.ciclo_fim, dashMes, dashAno);
+         // 🌟 USA getEffectiveBounds PARA RESPEITAR 'POR CICLO' OU 'POR INTERVALO'
+         const cb = getEffectiveBounds(cont.ciclo_inicio, cont.ciclo_fim, dashMes, dashAno);
          const isFechado = allAlocacoes.some(a =>
             a.user_id === cons.id &&
             a.contract_id === cont.id &&
             (os ? a.os_id === os.id : true) &&
-            a.mes === dashMes &&
-            a.ano === dashAno &&
+            isAllocationInFilter(a) &&
             a.atividade === 'Preço Fechado (Medição)'
          ) || cont.tipo === 'fechado';
 
@@ -2716,10 +2721,23 @@ export function AdminDashboard() {
                rowValues.push('-', '-', '-');
             }
          } else {
-            const tAtiv = allTimesheets.filter(t => t.user_id === cons.id && t.contract_id === cont.id && (os ? t.os_id === os.id : true) && new Date(t.start_at).getTime() >= cb.start && new Date(t.start_at).getTime() <= cb.end);
+            const tAtiv = allTimesheets.filter(t =>
+               t.user_id === cons.id &&
+               t.contract_id === cont.id &&
+               (os ? t.os_id === os.id : true) &&
+               new Date(t.start_at).getTime() >= cb.start &&
+               new Date(t.start_at).getTime() <= cb.end
+            );
             const gasto = tAtiv.reduce((sum, t) => sum + (new Date(t.end_at!).getTime() - new Date(t.start_at).getTime()), 0) / 3600000;
             
-            const aloc = allAlocacoes.filter(a => a.user_id === cons.id && a.contract_id === cont.id && (os ? a.os_id === os.id : true) && a.mes === dashMes && a.ano === dashAno);
+            // 🌟 USA isAllocationInFilter PARA SOMAR O ORÇAMENTO DOS CICLOS QUE CRUZAM O INTERVALO
+            const aloc = allAlocacoes.filter(a =>
+               a.user_id === cons.id &&
+               a.contract_id === cont.id &&
+               (os ? a.os_id === os.id : true) &&
+               isAllocationInFilter(a) &&
+               a.atividade !== 'Preço Fechado (Medição)'
+            );
             const previsto = aloc.reduce((sum, a) => sum + Number(a.horas_disponiveis), 0);
 
             if (previsto > 0 || gasto > 0) {
@@ -2747,8 +2765,13 @@ export function AdminDashboard() {
       });
     };
 
-    contratosVisao.forEach(cont => {
-       const osDoContrato = osList.filter(o => o.contract_id === cont.id);
+    // Respeita também se o usuário tiver selecionado contratos específicos no filtro
+    const listaContratosExport = dashContratosSelecionados.length > 0
+      ? contratosVisao.filter(c => dashContratosSelecionados.includes(c.id))
+      : contratosVisao;
+
+    listaContratosExport.forEach(cont => {
+       const osDoContrato = osList.filter(o => o.contract_id === cont.id && (dashOs !== 'todas' ? o.id === dashOs : true));
        if (osDoContrato.length > 0) {
           osDoContrato.forEach(os => {
              const rowValues: any[] = [cont.codigo, cont.nome, cont.fonte_pagamento, os.codigo];
@@ -2780,12 +2803,16 @@ export function AdminDashboard() {
       });
     });
 
+    const sufixoArquivo = modoDataFiltro === 'ciclo'
+      ? `${MESES_NOME[parseInt(dashMes)]}_${dashAno}`
+      : `${dataInicioCustom}_a_${dataFimCustom}`;
+
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    saveAs(blob, `Matriz_Executiva_Painel_${MESES_NOME[parseInt(dashMes)]}_${dashAno}.xlsx`);
+    saveAs(blob, `Matriz_Executiva_Painel_${sufixoArquivo}.xlsx`);
     await registrarLog(
       "Extração de Painel Contratos (Visão Executiva)",
-      `Extraída a Matriz Executiva (3 Colunas) do Painel de Contratos referente ao ciclo ${MESES_NOME[parseInt(dashMes)]}/${dashAno} (Divisão: ${dashFonte}).`
+      `Extraída a Matriz Executiva (3 Colunas) do Painel de Contratos referente ao ${modoDataFiltro === 'ciclo' ? `ciclo ${periodoFormatado}` : `intervalo ${periodoFormatado}`} (Divisão: ${dashFonte}).`
     );
   };
 
