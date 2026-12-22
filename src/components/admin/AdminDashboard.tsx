@@ -14,6 +14,17 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { MESES_NOME, ANOS_DISPONIVEIS, getLocalISODate, getCycleBoundsForContract } from '@/lib/date-cycles'
 import { Progress } from '@/components/ui/progress'
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from '@/components/ui/accordion'
 import { 
@@ -45,31 +56,7 @@ type Alocacao = { consultorId: string, horasTotais: number, geralId?: string, at
 type TimesheetLog = { id: string, user_id: string, contract_id: string, os_id?: string, activity: string, start_at: string, end_at: string | null, notes?: string }
 type Medicao = { id?: string, contract_id: string, os_id?: string | null, user_id: string, mes: string, ano: string, percentual: number }
 
-const MESES_NOME = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const CORES_GRAFICO = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f43f5e']
-
-const getLocalISODate = (d: Date) => {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-const getCycleBoundsForContract = (cInicio: number, cFim: number, monthStr: string, yearStr: string) => {
-  const month = parseInt(monthStr);
-  const year = parseInt(yearStr);
-  let start, end;
-  if (cInicio > cFim) {
-    const startMonth = month === 0 ? 11 : month - 1;
-    const startYear = month === 0 ? year - 1 : year;
-    start = new Date(startYear, startMonth, cInicio, 0,0,0).getTime();
-    end = new Date(year, month, cFim, 23,59,59,999).getTime();
-  } else {
-    start = new Date(year, month, cInicio, 0,0,0).getTime();
-    end = new Date(year, month, cFim, 23,59,59,999).getTime();
-  }
-  return { start, end };
-};
 
 export function AdminDashboard() {
   const { theme, toggle } = useTheme()
@@ -1272,6 +1259,8 @@ export function AdminDashboard() {
   const addConsultorBase = (id: string) => { 
     if (!baseItems[id]) setBaseItems(p => ({ ...p, [id]: { id: crypto.randomUUID(), base_id: '', user_id: id, horas_teto: 0, atividades: [], tipo_pagamento: 'horas' } }));
   }
+  // Estado do modal de confirmação ao remover um consultor da Linha de Base
+  const [consultorBaseParaRemover, setConsultorBaseParaRemover] = useState<{ id: string; nome: string } | null>(null)
   const removeConsultorBase = (id: string) => { setBaseItems(p => { const n = {...p}; delete n[id]; return n; }); }
 
   // 🌟 ITEM 2: Catálogo do Contrato (Isolado)
@@ -3432,7 +3421,7 @@ export function AdminDashboard() {
                                         <span className="absolute right-3 text-sm text-muted-foreground font-bold">h</span>
                                       </div>
                                     )}
-                                    <Button variant="ghost" size="icon" onClick={() => removeConsultorBase(item.user_id)} className="h-10 w-10 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 shrink-0"><Trash2 className="w-4 h-4" /></Button>
+                                    <Button variant="ghost" size="icon" onClick={() => setConsultorBaseParaRemover({ id: item.user_id, nome: cNome })} className="h-10 w-10 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 shrink-0"><Trash2 className="w-4 h-4" /></Button>
                                   </div>
                                 </div>
                                 
@@ -3493,7 +3482,7 @@ export function AdminDashboard() {
                              <div className="w-px bg-border my-1"></div>
                              <Select value={alocAno} onValueChange={setAlocAno}>
                                <SelectTrigger className="w-24 h-8 text-xs font-bold border-none bg-transparent focus:ring-0"><SelectValue /></SelectTrigger>
-                               <SelectContent><SelectItem value="2025">2025</SelectItem><SelectItem value="2026">2026</SelectItem></SelectContent>
+                               <SelectContent>{ANOS_DISPONIVEIS.map((ano) => <SelectItem key={ano} value={ano}>{ano}</SelectItem>)}</SelectContent>
                              </Select>
                            </div>
                            {isComOsType && alocacaoOsId && <Badge variant="secondary" className="bg-amber-500/10 text-amber-700 uppercase">OS: {osList.find(o => o.id === alocacaoOsId)?.codigo}</Badge>}
@@ -4239,9 +4228,9 @@ export function AdminDashboard() {
                           <Select value={capAnoInicio} onValueChange={setCapAnoInicio}>
                             <SelectTrigger className="w-24 h-9 text-xs bg-background font-semibold"><SelectValue /></SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="2025">2025</SelectItem>
-                              <SelectItem value="2026">2026</SelectItem>
-                              <SelectItem value="2027">2027</SelectItem>
+                              {ANOS_DISPONIVEIS.map((ano) => (
+                                <SelectItem key={ano} value={ano}>{ano}</SelectItem>
+                              ))}
                             </SelectContent>
                           </Select>
                           {(parseInt(capMesInicio) !== cicloAtualMes || parseInt(capAnoInicio) !== cicloAtualAno) && (
@@ -4803,7 +4792,7 @@ export function AdminDashboard() {
                   </SelectContent>
                 </Select>
                 <Select value={medMes} onValueChange={setMedMes}><SelectTrigger className="w-32 h-9"><SelectValue /></SelectTrigger><SelectContent>{MESES_NOME.map((m, i) => <SelectItem key={i} value={i.toString()}>{m}</SelectItem>)}</SelectContent></Select>
-                <Select value={medAno} onValueChange={setMedAno}><SelectTrigger className="w-24 h-9"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="2025">2025</SelectItem><SelectItem value="2026">2026</SelectItem></SelectContent></Select>
+                <Select value={medAno} onValueChange={setMedAno}><SelectTrigger className="w-24 h-9"><SelectValue /></SelectTrigger><SelectContent>{ANOS_DISPONIVEIS.map((ano) => <SelectItem key={ano} value={ano}>{ano}</SelectItem>)}</SelectContent></Select>
               </div>
             </CardHeader>
             <CardContent className="pt-6 w-full">
@@ -5082,7 +5071,7 @@ export function AdminDashboard() {
                     </Select>
                     <Select value={resConsAno} onValueChange={setResConsAno}>
                       <SelectTrigger className="w-24 h-9 bg-background"><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="2025">2025</SelectItem><SelectItem value="2026">2026</SelectItem></SelectContent>
+                      <SelectContent>{ANOS_DISPONIVEIS.map((ano) => <SelectItem key={ano} value={ano}>{ano}</SelectItem>)}</SelectContent>
                     </Select>
                   </>
                 ) : (
@@ -5309,7 +5298,7 @@ export function AdminDashboard() {
                     </Select>
                     <Select value={dashAno} onValueChange={setDashAno}>
                       <SelectTrigger className="w-20 h-8 text-xs"><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="2025">2025</SelectItem><SelectItem value="2026">2026</SelectItem></SelectContent>
+                      <SelectContent>{ANOS_DISPONIVEIS.map((ano) => <SelectItem key={ano} value={ano}>{ano}</SelectItem>)}</SelectContent>
                     </Select>
                   </>
                 ) : (
@@ -5658,7 +5647,7 @@ export function AdminDashboard() {
                       </Select>
                       <Select value={dashAno} onValueChange={setDashAno}>
                         <SelectTrigger className="w-20 h-9 text-xs border-primary/50"><SelectValue /></SelectTrigger>
-                        <SelectContent><SelectItem value="2025">2025</SelectItem><SelectItem value="2026">2026</SelectItem></SelectContent>
+                        <SelectContent>{ANOS_DISPONIVEIS.map((ano) => <SelectItem key={ano} value={ano}>{ano}</SelectItem>)}</SelectContent>
                       </Select>
                     </>
                   ) : (
@@ -6300,7 +6289,7 @@ export function AdminDashboard() {
                     </Select>
                     <Select value={fatAno} onValueChange={setFatAno}>
                       <SelectTrigger className="w-20 h-8 text-xs border-amber-500/50"><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="2025">2025</SelectItem><SelectItem value="2026">2026</SelectItem></SelectContent>
+                      <SelectContent>{ANOS_DISPONIVEIS.map((ano) => <SelectItem key={ano} value={ano}>{ano}</SelectItem>)}</SelectContent>
                     </Select>
                   </>
                 ) : (
@@ -7046,6 +7035,39 @@ export function AdminDashboard() {
             </div>
           </div>
         )}
+
+        {/* Modal de confirmação antes de remover consultor da Linha de Base */}
+        <AlertDialog
+          open={!!consultorBaseParaRemover}
+          onOpenChange={(open) => {
+            if (!open) setConsultorBaseParaRemover(null)
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Remover consultor da Linha de Base?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Você está prestes a remover <strong>{consultorBaseParaRemover?.nome}</strong> da matriz
+                desta Linha de Base. A alteração só será efetivada no banco quando você salvar a nova
+                versão da matriz.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 text-white hover:bg-red-700"
+                onClick={() => {
+                  if (consultorBaseParaRemover) {
+                    removeConsultorBase(consultorBaseParaRemover.id)
+                  }
+                  setConsultorBaseParaRemover(null)
+                }}
+              >
+                Remover da Matriz
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
           
       </main>
     </div>
