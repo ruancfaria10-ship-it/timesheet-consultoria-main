@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import type { TimeEntry as BaseTimeEntry } from "@/lib/mock-data";
+import type { TimeEntry as BaseTimeEntry } from "@/lib/timesheet-types";
 type TimeEntry = BaseTimeEntry & { os_id?: string, contractName?: string, activity?: string, contractId?: string };
 import { formatDuration } from "@/lib/format";
 import { Button } from "@/components/ui/button";

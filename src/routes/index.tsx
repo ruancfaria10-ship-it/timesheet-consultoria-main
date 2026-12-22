@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip as RechartsTooltip } from "recharts";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { type TimeEntry as BaseTimeEntry } from "@/lib/mock-data";
+import { type TimeEntry as BaseTimeEntry } from "@/lib/timesheet-types";
 type TimeEntry = BaseTimeEntry & { os_id?: string };
 import { useTheme } from "@/hooks/use-theme";
 import { TaskSelector } from "@/components/timesheet/TaskSelector";
@@ -22,8 +22,7 @@ import { DailyDashboard } from "@/components/timesheet/DailyDashboard";
 import { supabase } from "@/lib/supabase";
 import { Login } from "@/components/Login";
 import type { User } from "@supabase/supabase-js";
-import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
+import { loadExcelTools } from "@/lib/excel-loader";
 import { usePerfil } from "@/hooks/use-perfil";
 import { UpdatePassword } from "@/components/UpdatePassword";
 import { RetroHistoryList } from "@/components/timesheet/RetroHistoryList";
@@ -790,6 +789,7 @@ function TimesheetPage() {
 
   const handleExportarExcelConsultor = async () => {
     try {
+      const { ExcelJS, saveAs } = await loadExcelTools();
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet('Meu Apontamento');
 

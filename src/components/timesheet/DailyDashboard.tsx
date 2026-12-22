@@ -1,5 +1,5 @@
 import { formatDuration } from "@/lib/format";
-import type { TimeEntry } from "@/lib/mock-data";
+import type { TimeEntry } from "@/lib/timesheet-types";
 
 function statFromEntries(entries: TimeEntry[], filter?: (e: TimeEntry) => boolean) {
   const now = Date.now();

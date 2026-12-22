@@ -52,12 +52,20 @@ export function usePerfil() {
     };
   }, []);
 
-  const isAdmin = perfil === 'admin';
-  const isFinanceiro = perfil === 'financeiro';
+  // Em modo DEV local, permite testar a visão exata de consultor via `/?preview=consultor`
+  // sem alterar nada no Supabase. Eliminado automaticamente no build de produção.
+  const isDevConsultorPreview =
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('preview') === 'consultor';
+
+  const effectivePerfil = isDevConsultorPreview ? 'consultor' : perfil;
+  const isAdmin = effectivePerfil === 'admin';
+  const isFinanceiro = effectivePerfil === 'financeiro';
   const canAccessAdmin = isAdmin || isFinanceiro;
 
   return {
-    perfil,
+    perfil: effectivePerfil,
     isAdmin,
     isFinanceiro,
     canAccessAdmin,
