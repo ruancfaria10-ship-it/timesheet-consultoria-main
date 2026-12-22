@@ -7,13 +7,14 @@ import { Suspense, lazy } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { MESES_NOME } from '@/lib/date-cycles'
-import { PlusCircle, Trash2, Loader2, Pencil, Check, X, Sun, Moon, Layers, CalendarDays, History, FolderTree, AlertTriangle, Building2, UserCog, Receipt, Briefcase, Clock, Contact2, Users, RefreshCw, PanelLeftClose, PanelLeftOpen, Scissors, TerminalSquare, LogOut } from 'lucide-react'
+import { PlusCircle, Trash2, Loader2, Pencil, Check, X, Save, Sun, Moon, Layers, CalendarDays, History, FolderTree, AlertTriangle, Building2, UserCog, Receipt, Briefcase, Clock, Contact2, Users, RefreshCw, PanelLeftClose, PanelLeftOpen, Scissors, TerminalSquare, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { AdminContext } from './AdminContext'
 import { useAdminState } from './useAdminState'
@@ -38,17 +39,28 @@ export function AdminDashboard() {
     catalogoDoContrato,
     consultorBaseParaRemover,
     consultores,
+    contratos,
+    gestaoAtividade,
+    gestaoAtividadesDisponiveis,
+    gestaoContrato,
+    gestaoData,
+    gestaoFim,
+    gestaoInicio,
+    gestaoNotes,
+    gestaoOs,
     handleAddActivityFromPalette,
     handleInsertFromPalette,
     handlePaletteMouseDown,
     isAdminSidebarOpen,
     isFinanceiro,
+    isModalEdicaoOpen,
     isPaletteOpen,
     isReguaModalOpen,
     liquidandoRegua,
     liquidarPassado,
     menuAtivo,
     newActivityName,
+    osList,
     palettePos,
     paletteTargetUserId,
     reguaAjustesData,
@@ -57,8 +69,18 @@ export function AdminDashboard() {
     removeConsultorBase,
     removeContractActivity,
     renameContractActivity,
+    salvando,
+    salvarApontamentoAdmin,
     setConsultorBaseParaRemover,
+    setGestaoAtividade,
+    setGestaoContrato,
+    setGestaoData,
+    setGestaoFim,
+    setGestaoInicio,
+    setGestaoNotes,
+    setGestaoOs,
     setIsAdminSidebarOpen,
+    setIsModalEdicaoOpen,
     setIsReguaModalOpen,
     setMenuAtivo,
     setNewActivityName,
@@ -463,6 +485,50 @@ export function AdminDashboard() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+                  {/* MODAL DE EDIÇÃO RÁPIDA (FOLHA MENSAL) */}
+                  <Dialog open={isModalEdicaoOpen} onOpenChange={setIsModalEdicaoOpen}>
+                    <DialogContent className="max-h-[90vh] overflow-y-auto">
+                      <DialogHeader><DialogTitle>Editar Apontamento</DialogTitle></DialogHeader>
+                      <div className="space-y-4 pt-2 text-xs">
+                        <div className="space-y-1.5">
+                          <Label>Contrato</Label>
+                          <Select value={gestaoContrato} onValueChange={(val) => { setGestaoContrato(val); setGestaoOs(''); setGestaoAtividade(''); }}>
+                            <SelectTrigger className="h-9"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                            <SelectContent className="z-9999">{contratos.filter(c => c.status_ativo).map(c => <SelectItem key={c.id} value={c.id}>{c.codigo} - {c.nome}</SelectItem>)}</SelectContent>
+                          </Select>
+                        </div>
+                        {contratos.find(c => c.id === gestaoContrato)?.tipo === 'continuado_com_os' && (
+                          <div className="space-y-1.5">
+                            <Label>Ordem de Serviço (OS)</Label>
+                            <Select value={gestaoOs} onValueChange={(val) => { setGestaoOs(val); setGestaoAtividade(''); }}>
+                              <SelectTrigger className="h-9 border-amber-500/30"><SelectValue placeholder="Selecione a OS..." /></SelectTrigger>
+                              <SelectContent className="z-9999">
+                                {osList.filter(o => o.contract_id === gestaoContrato).map(o => (
+                                  <SelectItem key={o.id} value={o.id}>{o.codigo} - {o.descricao}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                        <div className="space-y-1.5">
+                          <Label>Disciplina / Escopo</Label>
+                          <Select value={gestaoAtividade} onValueChange={setGestaoAtividade} disabled={!gestaoContrato}>
+                            <SelectTrigger className="h-9"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                            <SelectContent className="z-9999">{gestaoAtividadesDisponiveis.map((a: string) => <SelectItem key={a} value={a}>{a}</SelectItem>)}</SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-4 md:grid-cols-2"><div className="space-y-1.5"><Label>Data</Label><Input type="date" value={gestaoData} onChange={e => setGestaoData(e.target.value)} className="h-9" /></div><div className="grid grid-cols-2 gap-2"><div className="space-y-1.5"><Label>Início</Label><Input type="time" value={gestaoInicio} onChange={e => setGestaoInicio(e.target.value)} className="h-9" /></div><div className="space-y-1.5"><Label>Fim</Label><Input type="time" value={gestaoFim} onChange={e => setGestaoFim(e.target.value)} className="h-9" /></div></div></div>
+                        <div className="space-y-1.5"><Label>Observação</Label><Textarea value={gestaoNotes} onChange={e => setGestaoNotes(e.target.value)} rows={3} /></div>
+                      </div>
+                      <DialogFooter>
+                        <Button variant="ghost" onClick={() => setIsModalEdicaoOpen(false)}>Cancelar</Button>
+                        <Button onClick={salvarApontamentoAdmin} disabled={salvando} className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+                          {salvando ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />} Salvar
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
           
       </main>
     </div>

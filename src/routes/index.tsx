@@ -26,6 +26,7 @@ import { loadExcelTools } from "@/lib/excel-loader";
 import { usePerfil } from "@/hooks/use-perfil";
 import { UpdatePassword } from "@/components/UpdatePassword";
 import { RetroHistoryList } from "@/components/timesheet/RetroHistoryList";
+import { ConsultantExtractView } from "@/components/shared/ConsultantExtractView";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -1797,71 +1798,25 @@ function TimesheetPage() {
                 </div>
               </>
             ) : (
-              <Card className="shadow-sm border-primary/20 animate-in fade-in-50 w-full mt-4">
-                 <CardHeader className="bg-primary/5 border-b pb-4">
-                    <div className="flex justify-between items-center w-full">
-                      <div>
-                        <CardTitle className="text-base flex items-center gap-2 text-primary">
-                           <History className="w-4 h-4"/> Extrato Consolidado do Período
-                        </CardTitle>
-                        <CardDescription>
-                           Relação detalhada de todos os apontamentos deste ciclo/intervalo ({extratoEntries.length} registros totalizando {(extratoEntries.reduce((sum, e) => sum + ((e.end ?? Date.now()) - e.start), 0) / 3600000).toFixed(1)}h).
-                        </CardDescription>
-                      </div>
-                      <Button onClick={handleExportarExcelConsultor} variant="outline" size="sm" className="h-8 text-[11px] bg-green-500/10 text-green-700 border-green-500/20 hover:bg-green-500/20">
-                        <Download className="w-3.5 h-3.5 mr-1" /> EXPORTAR EXCEL
-                      </Button>
-                    </div>
-                 </CardHeader>
-                 <CardContent className="p-0 overflow-hidden w-full">
-                    <div className="w-full overflow-x-auto max-h-150 scrollbar-thin">
-                       <table className="w-full text-xs text-left min-w-175">
-                          <thead className="bg-muted/40 font-semibold text-muted-foreground sticky top-0 backdrop-blur-md shadow-xs">
-                             <tr>
-                                <th className="px-4 py-3 w-28">Data</th>
-                                <th className="px-4 py-3 w-48">Contrato / Projeto</th>
-                                <th className="px-4 py-3 w-56">Disciplina / Escopo</th>
-                                <th className="px-4 py-3 min-w-50">Observação</th>
-                                <th className="px-4 py-3 text-right w-32">Horário</th>
-                                <th className="px-4 py-3 text-right w-24">Total</th>
-                             </tr>
-                          </thead>
-                          <tbody className="divide-y divide-border/60">
-                             {extratoEntries.length === 0 ? (
-                                <tr><td colSpan={6} className="p-12 text-center text-muted-foreground border-dashed">Nenhum apontamento registrado neste período.</td></tr>
-                             ) : extratoEntries.map(e => {
-                                const s = new Date(e.start);
-                                const end = e.end ? new Date(e.end) : new Date();
-                                const dur = (end.getTime() - s.getTime()) / 3600000;
-                                const cObj = allConsultorContracts.find(c => c.id === e.contractId);
-                                const osObj = osList.find(o => o.id === e.os_id);
-                                return (
-                                   <tr key={e.id} className="hover:bg-muted/10 transition-colors">
-                                      <td className="px-4 py-3.5 font-medium whitespace-nowrap">{s.toLocaleDateString('pt-BR')}</td>
-                                      <td className="px-4 py-3.5">
-                                         <p className="font-bold text-primary truncate max-w-62.5" title={cObj ? `${cObj.code} - ${cObj.name}` : e.contractName}>
-                                            {cObj ? `${cObj.code} - ${cObj.name}` : e.contractName}
-                                         </p>
-                                         {osObj && (
-                                            <p className="text-[10px] text-amber-600 dark:text-amber-500 font-bold uppercase mt-0.5 truncate max-w-62.5" title={`OS: ${osObj.codigo} ${osObj.descricao ? `- ${osObj.descricao}` : ''}`}>
-                                               OS: {osObj.codigo} {osObj.descricao ? `- ${osObj.descricao}` : ''}
-                                            </p>
-                                         )}
-                                      </td>
-                                      <td className="px-4 py-3.5 font-medium truncate max-w-62.5" title={e.activity}>{e.activity}</td>
-                                      <td className="px-4 py-3.5 text-muted-foreground italic truncate max-w-75" title={e.notes}>{e.notes || '-'}</td>
-                                      <td className="px-4 py-3.5 text-right text-muted-foreground font-mono whitespace-nowrap">
-                                         {s.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})} - {end.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}
-                                      </td>
-                                      <td className="px-4 py-3.5 text-right font-bold text-foreground font-mono whitespace-nowrap">{dur.toFixed(1)}h</td>
-                                   </tr>
-                                )
-                             })}
-                          </tbody>
-                       </table>
-                    </div>
-                 </CardContent>
-              </Card>
+              <ConsultantExtractView
+                rows={extratoEntries.map((e) => {
+                  const cObj = allConsultorContracts.find((c) => c.id === e.contractId);
+                  const osObj = osList.find((o) => o.id === e.os_id);
+                  return {
+                    id: e.id,
+                    start: e.start,
+                    end: e.end,
+                    contractLabel: cObj ? `${cObj.code} - ${cObj.name}` : e.contractName,
+                    osLabel: osObj
+                      ? `OS: ${osObj.codigo} ${osObj.descricao ? `- ${osObj.descricao}` : ''}`
+                      : undefined,
+                    activity: e.activity,
+                    notes: e.notes,
+                  };
+                })}
+                onExportExcel={handleExportarExcelConsultor}
+                canEdit={false}
+              />
             )}
             {/* 🔥 AQUI TERMINA A CONDIÇÃO DA NOVA ABA 🔥 */}
           </div>
