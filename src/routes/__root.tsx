@@ -11,7 +11,9 @@ import { ShieldCheck, Clock, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { usePerfil } from '@/hooks/use-perfil';
 import { useTheme } from '@/hooks/use-theme';
 import appCss from "../styles.css?url";
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
+
+const FloatingChatWidget = lazy(() => import("@/components/chat/FloatingChatWidget"));
 
 function NotFoundComponent() {
   return (
@@ -168,6 +170,10 @@ function RootComponent() {
           <main className="flex-1 flex flex-col overflow-y-auto overflow-x-hidden bg-background">
             <Outlet />
           </main>
+
+          <Suspense fallback={null}>
+            <FloatingChatWidget />
+          </Suspense>
         </div>
       )}
     </QueryClientProvider>

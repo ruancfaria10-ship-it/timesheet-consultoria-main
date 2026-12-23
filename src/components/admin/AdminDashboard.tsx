@@ -113,8 +113,8 @@ export function AdminDashboard() {
                 <Building2 className="w-4 h-4 text-primary" />
               </div>
               <div className="min-w-0">
-                <h2 className="font-bold text-sm tracking-tight leading-none truncate">Engeprice</h2>
-                <p className="text-[10px] text-muted-foreground mt-1 truncate">Management ERP</p>
+                <h2 className="font-bold text-sm tracking-tight leading-snug py-0.5 truncate">Engeprice</h2>
+                <p className="text-[10px] text-muted-foreground leading-tight truncate">Management ERP</p>
               </div>
             </div>
           )}

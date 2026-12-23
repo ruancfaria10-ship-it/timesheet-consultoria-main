@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDuration, formatHoursBR } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
 import { Progress } from "@/components/ui/progress";
 import { Briefcase, ChevronRight, CheckCircle2, Clock, Check, ChevronsUpDown, Infinity, Wrench } from "lucide-react";
 
@@ -73,10 +73,6 @@ export function TaskSelector({
   const displayUsedMs = activityUsedMs;
   const displayBudgetMs = activityBudgetMs;
   const subPercent = displayBudgetMs > 0 ? Math.min(100, (displayUsedMs / displayBudgetMs) * 100) : 0;
-
-  const formatHoursDisplay = (ms: number) => {
-    return formatHoursBR(ms / (3600 * 1000));
-  };
 
   const availableOs = osList ? osList.filter(os => os.contract_id === contractId) : [];
 
@@ -169,7 +165,7 @@ export function TaskSelector({
               </span>
             ) : (
               <span className="font-mono">
-                {formatDuration(topUsedMs)} / {formatHoursDisplay(topBudgetMs)}
+                {formatDuration(topUsedMs)} / {formatDuration(topBudgetMs)}
               </span>
             )}
           </div>
@@ -184,7 +180,7 @@ export function TaskSelector({
               </span>
             ) : (
               <span className="font-mono">
-                {formatDuration(displayUsedMs)} / {formatHoursDisplay(displayBudgetMs)}
+                {formatDuration(displayUsedMs)} / {formatDuration(displayBudgetMs)}
               </span>
             )}
           </div>

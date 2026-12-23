@@ -1,7 +1,9 @@
 // src/routes/index.tsx
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect, useState, useMemo } from "react";
-import { Moon, Sun, Timer, LogOut, Check, Calendar, BarChart3, ArrowLeft, Lock, Unlock, MessageSquare, Trash2, Pencil, Briefcase, FolderTree, Wrench, Download, Loader2, RefreshCw, History, HelpCircle, PictureInPicture2 } from "lucide-react";
+import { Moon, Sun, Timer, LogOut, Check, Calendar, BarChart3, ArrowLeft, Lock, Unlock, MessageSquare, Trash2, Pencil, Briefcase, FolderTree, Wrench, Download, Loader2, RefreshCw, History, HelpCircle, PictureInPicture2, Bug, Send } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -151,6 +153,26 @@ function TimesheetPage() {
 
   // Estado para controlar a edição retroativa
   const [editingRetroId, setEditingRetroId] = useState<string | null>(null);
+
+  // Estado do Modal de Reportar Bug (envia direto para a caixa de chat da administração)
+  const [isBugModalOpen, setIsBugModalOpen] = useState(false);
+  const [bugText, setBugText] = useState("");
+  const [sendingBug, setSendingBug] = useState(false);
+
+  const handleSendBugReport = async () => {
+    const clean = bugText.trim();
+    if (!clean) return toast.error("Descreva o problema encontrado antes de enviar.");
+    if (clean.length > 460) return toast.error("O relato deve ter no máximo 460 caracteres.");
+    setSendingBug(true);
+    const { error } = await supabase.rpc("send_bug_report", { p_content: clean });
+    setSendingBug(false);
+    if (error) {
+      return toast.error("Não foi possível enviar o relato: " + error.message);
+    }
+    setBugText("");
+    setIsBugModalOpen(false);
+    toast.success("Bug reportado! A administração recebeu sua mensagem no chat.");
+  };
 
   const [panelMes, setPanelMes] = useState<string>(() => {
     const now = new Date();
@@ -1209,6 +1231,19 @@ function TimesheetPage() {
             <Button size="icon" variant="outline" onClick={toggle} aria-label="Alternar tema" className="w-10 h-10 rounded-full shadow-sm bg-background">
               {mounted ? (theme === "dark" ? <Sun className="h-5 w-5 text-amber-500" /> : <Moon className="h-5 w-5" />) : <Moon className="h-5 w-5" />}
             </Button>
+
+            {/* Botão Reportar Bug — envia direto para a caixa de chat do Ruan (Admin) */}
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              onClick={() => setIsBugModalOpen(true)}
+              title="Reportar um Bug / Problema"
+              aria-label="Reportar um Bug ou Problema"
+              className="w-10 h-10 rounded-full shadow-sm bg-background hover:bg-amber-500/10 hover:text-amber-500 hover:border-amber-500/40"
+            >
+              <Bug className="h-4 w-4" />
+            </Button>
             
             <div className="w-px h-8 bg-border mx-2"></div>
             
@@ -1548,13 +1583,36 @@ function TimesheetPage() {
                       <CardTitle className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Status de Edição</CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col justify-center flex-1 text-xs pt-4">
-                      <div className="flex items-center gap-3 bg-muted/20 p-4 rounded-xl border">
+                      <div className="flex items-start gap-3 bg-muted/20 p-4 rounded-xl border">
                         {authorizedDates.length > 0 ? (
                           <>
-                            <Unlock className="w-5 h-5 text-green-600 shrink-0" />
-                            <div>
-                              <p className="font-bold text-green-700 text-sm">Acesso Liberado</p>
-                              <p className="text-muted-foreground mt-0.5">Você possui {authorizedDates.length} data(s) abertas para ajuste no histórico.</p>
+                            <Unlock className="w-5 h-5 text-green-600 shrink-0 mt-0.5" />
+                            <div className="flex-1 min-w-0">
+                              <p className="font-bold text-green-700 dark:text-green-400 text-sm">Acesso Liberado</p>
+                              <p className="text-muted-foreground mt-0.5">
+                                Você possui {authorizedDates.length} data(s) liberada(s) para ajuste no histórico:
+                              </p>
+                              <div className="flex flex-wrap gap-1.5 mt-2.5">
+                                {[...authorizedDates].sort().reverse().map((dataIso) => {
+                                  const ativa = panelDate === dataIso;
+                                  const labelBR = dataIso.split('-').reverse().join('/');
+                                  return (
+                                    <button
+                                      key={dataIso}
+                                      type="button"
+                                      onClick={() => setPanelDate(dataIso)}
+                                      title="Clique para abrir esta data no histórico"
+                                      className={`px-2 py-1 rounded-md font-mono text-[11px] font-bold border transition-colors cursor-pointer ${
+                                        ativa
+                                          ? 'bg-green-600 text-white border-green-600 shadow-xs'
+                                          : 'bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/30 hover:bg-green-500/20'
+                                      }`}
+                                    >
+                                      {labelBR}
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             </div>
                           </>
                         ) : (
@@ -1894,6 +1952,55 @@ function TimesheetPage() {
         isIlimitado={isIlimitado}
         onSubmit={handleAddEntry}
       />
+
+      {/* Modal de Bug Report — cai direto na caixa de chat da administração */}
+      <Dialog open={isBugModalOpen} onOpenChange={setIsBugModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+              <Bug className="w-5 h-5" /> Reportar Bug ou Problema
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              Seu relato será enviado diretamente para a caixa de mensagens da administração.
+              Assim que houver resposta, o botão de chat ficará disponível para você continuar a conversa.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Textarea
+              value={bugText}
+              onChange={(e) => setBugText(e.target.value.slice(0, 460))}
+              placeholder="Explique o que aconteceu, em qual tela você estava e como reproduzir o erro..."
+              rows={5}
+              maxLength={460}
+              disabled={sendingBug}
+              className="resize-none text-sm"
+            />
+            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+              <span>Enviado de forma privada para o suporte interno.</span>
+              <span className="font-mono">{bugText.length}/460</span>
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setIsBugModalOpen(false)}
+              disabled={sendingBug}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSendBugReport}
+              disabled={!bugText.trim() || sendingBug}
+              className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5"
+            >
+              {sendingBug ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              Enviar Relato
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // src/components/admin/tabs/EquipeAcessosTab.tsx
 // Aba de gestão de equipe, permissões, metas, projeção de saldos por ciclos e curva de velocidade (Velocity).
 
-import React from 'react'
+import React, { useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { MESES_NOME, ANOS_DISPONIVEIS, getCycleBoundsForContract } from '@/lib/date-cycles'
-import { PlusCircle, Trash2, Loader2, Pencil, Check, Layers, CalendarDays, Target, AlertTriangle, UserCog, Briefcase, Users, HelpCircle, Activity, Zap } from 'lucide-react'
+import { PlusCircle, Trash2, Loader2, Pencil, Check, Layers, CalendarDays, Target, AlertTriangle, UserCog, Briefcase, Users, HelpCircle, Activity, Zap, Search, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react'
 import { Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, AreaChart, Area, ComposedChart, Line, Legend } from 'recharts'
 import { CORES_GRAFICO } from '@/lib/timesheet-types'
 import { toast } from 'sonner'
@@ -68,6 +68,57 @@ export default function EquipeAcessosTab() {
     subAbaEquipe,
   } = useAdmin()
 
+  const [buscaEquipe, setBuscaEquipe] = useState('')
+  const [filtroEquipe, setFiltroEquipe] = useState<'todos' | 'ativos' | 'recesso' | 'convidados' | 'inativos'>('todos')
+  const [alertasExpandidos, setAlertasExpandidos] = useState(false)
+  const [especialidadesEdit, setEspecialidadesEdit] = useState<Record<string, string>>({})
+  const [salvandoEspId, setSalvandoEspId] = useState<string | null>(null)
+
+  const contadoresEquipe = useMemo(() => {
+    return {
+      todos: equipeCompleta.length,
+      ativos: equipeCompleta.filter(c => c.status_ativo !== false && !c.em_recesso && !c.is_convidado).length,
+      recesso: equipeCompleta.filter(c => c.status_ativo !== false && c.em_recesso === true).length,
+      convidados: equipeCompleta.filter(c => c.is_convidado === true).length,
+      inativos: equipeCompleta.filter(c => c.status_ativo === false).length,
+    }
+  }, [equipeCompleta])
+
+  const equipeFiltrada = useMemo(() => {
+    const q = buscaEquipe.trim().toLowerCase()
+    return equipeCompleta.filter(c => {
+      if (filtroEquipe === 'ativos' && (c.status_ativo === false || c.em_recesso || c.is_convidado)) return false
+      if (filtroEquipe === 'recesso' && (c.status_ativo === false || !c.em_recesso)) return false
+      if (filtroEquipe === 'convidados' && !c.is_convidado) return false
+      if (filtroEquipe === 'inativos' && c.status_ativo !== false) return false
+      if (q) {
+        const matchNome = (c.nome || '').toLowerCase().includes(q)
+        const matchEsp = (c.especialidade || '').toLowerCase().includes(q)
+        return matchNome || matchEsp
+      }
+      return true
+    })
+  }, [equipeCompleta, buscaEquipe, filtroEquipe])
+
+  const salvarEspecialidade = async (c: { id: string; nome: string; especialidade?: string | null }, valor: string) => {
+    const limpo = valor.trim()
+    setSalvandoEspId(c.id)
+    const { error } = await supabase.from('consultores').update({ especialidade: limpo }).eq('id', c.id)
+    setSalvandoEspId(null)
+    if (error) {
+      toast.error('Erro ao salvar especialidade: ' + error.message)
+      return
+    }
+    setConsultores(p => p.map(u => u.id === c.id ? { ...u, especialidade: limpo } : u))
+    setEspecialidadesEdit(prev => {
+      const next = { ...prev }
+      delete next[c.id]
+      return next
+    })
+    await registrarLog('Especialidade Editada', `A especialidade de engenharia de ${c.nome} foi atualizada para "${limpo}".`)
+    toast.success(`Especialidade de ${c.nome} salva!`)
+  }
+
   return (
     (
           <Card className="border-t-4 border-t-emerald-500 w-full shadow-sm">
@@ -120,9 +171,55 @@ export default function EquipeAcessosTab() {
             <CardContent className="pt-6">
               {/* SUB-ABA 1: MEMBROS, ACESSOS E HORA META */}
               {subAbaEquipe === 'membros' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 w-full animate-in fade-in-50">
-                  {equipeCompleta.map(c => (
-                    <div key={c.id} className={`border p-4 rounded-xl flex flex-col gap-4 shadow-sm transition-colors ${!c.status_ativo ? 'bg-muted/40 opacity-75' : c.is_convidado ? 'bg-amber-500/5 border-amber-500/20' : (c.em_recesso ? 'bg-blue-500/5 border-blue-500/20' : 'bg-card')}`}>
+                <div className="space-y-5 w-full animate-in fade-in-50">
+                  {/* Barra de busca e filtros rápidos */}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-muted/30 p-3 rounded-xl border">
+                    <div className="relative w-full lg:max-w-xs">
+                      <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Input
+                        value={buscaEquipe}
+                        onChange={(e) => setBuscaEquipe(e.target.value)}
+                        placeholder="Buscar por nome ou especialidade..."
+                        className="pl-9 h-9 text-xs bg-background"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'todos', label: 'Todos', count: contadoresEquipe.todos },
+                          { id: 'ativos', label: 'Ativos', count: contadoresEquipe.ativos },
+                          { id: 'recesso', label: 'Recesso', count: contadoresEquipe.recesso },
+                          { id: 'convidados', label: 'Convidados', count: contadoresEquipe.convidados },
+                          { id: 'inativos', label: 'Inativos', count: contadoresEquipe.inativos },
+                        ] as const
+                      ).map(pill => (
+                        <Button
+                          key={pill.id}
+                          type="button"
+                          size="sm"
+                          variant={filtroEquipe === pill.id ? 'default' : 'outline'}
+                          onClick={() => setFiltroEquipe(pill.id)}
+                          className="h-8 text-[11px] font-semibold gap-1.5 rounded-lg"
+                        >
+                          {pill.label}
+                          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${filtroEquipe === pill.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
+                            {pill.count}
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {equipeFiltrada.length === 0 ? (
+                    <div className="border-2 border-dashed rounded-xl p-10 text-center text-muted-foreground bg-muted/10">
+                      <Users className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                      <p className="text-sm font-semibold">Nenhum membro encontrado para esse filtro.</p>
+                      <p className="text-xs mt-1">Tente limpar a busca ou alternar o filtro acima.</p>
+                    </div>
+                  ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 w-full">
+                  {equipeFiltrada.map(c => (
+                    <div key={c.id} className={`border p-3.5 rounded-xl flex flex-col gap-2.5 shadow-sm transition-all hover:border-emerald-500/40 ${!c.status_ativo ? 'bg-muted/40 opacity-75' : c.is_convidado ? 'bg-amber-500/5 border-amber-500/25' : (c.em_recesso ? 'bg-blue-500/5 border-blue-500/25' : 'bg-card')}`}>
                       <div className="flex items-start justify-between">
                          {editandoConsId === c.id ? (
                             <div className="flex flex-col gap-2 w-full pr-4">
@@ -135,31 +232,41 @@ export default function EquipeAcessosTab() {
                             </div>
                          ) : (
                             <div className="flex items-center justify-between w-full">
-                               <div className="flex items-center gap-3">
-                                  {/* SISTEMA DE UPLOAD DE AVATAR */}
-                                  <div className="relative group cursor-pointer">
-                                    <input type="file" accept="image/*" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" title="Clique para alterar a foto" onChange={(e) => handleUploadAvatar(e, c.id)} />
-                                    {c.avatar_url ? (
-                                      <>
-                                        <img src={c.avatar_url} alt="Avatar" className="w-10 h-10 rounded-full border border-primary/20 object-cover group-hover:opacity-50 transition-opacity" onError={(e) => { e.currentTarget.style.display = 'none'; if (e.currentTarget.nextElementSibling) (e.currentTarget.nextElementSibling as HTMLElement).style.display = 'flex'; }} />
-                                        <div className="w-10 h-10 rounded-full bg-emerald-500/10 hidden items-center justify-center text-emerald-700 font-bold border border-emerald-500/20 group-hover:bg-emerald-500/20">{c.nome.substring(0,2).toUpperCase()}</div>
-                                      </>
-                                    ) : (
-                                      <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-700 font-bold border border-emerald-500/20 group-hover:bg-emerald-500/20 transition-colors">{c.nome.substring(0,2).toUpperCase()}</div>
-                                    )}
-                                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"><PlusCircle className="w-4 h-4 text-primary bg-background/80 rounded-full" /></div>
-                                  </div>
+                                <div className="flex items-center gap-2.5">
+                                   {/* SISTEMA DE UPLOAD DE AVATAR */}
+                                   <div className="relative group cursor-pointer shrink-0">
+                                     <input type="file" accept="image/*" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" title="Clique para alterar a foto" onChange={(e) => handleUploadAvatar(e, c.id)} />
+                                     {c.avatar_url ? (
+                                       <>
+                                         <img src={c.avatar_url} alt="Avatar" className="w-9 h-9 rounded-full border border-primary/20 object-cover group-hover:opacity-50 transition-opacity" onError={(e) => { e.currentTarget.style.display = 'none'; if (e.currentTarget.nextElementSibling) (e.currentTarget.nextElementSibling as HTMLElement).style.display = 'flex'; }} />
+                                         <div className="w-9 h-9 rounded-full bg-emerald-500/10 hidden items-center justify-center text-emerald-700 font-bold text-xs border border-emerald-500/20 group-hover:bg-emerald-500/20">{c.nome.substring(0,2).toUpperCase()}</div>
+                                       </>
+                                     ) : (
+                                       <div className="w-9 h-9 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-700 font-bold text-xs border border-emerald-500/20 group-hover:bg-emerald-500/20 transition-colors">{c.nome.substring(0,2).toUpperCase()}</div>
+                                     )}
+                                     <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"><PlusCircle className="w-4 h-4 text-primary bg-background/80 rounded-full" /></div>
+                                   </div>
                                   
                                   <div className="min-w-0 flex-1">
-                                    <span className="font-bold text-sm block leading-tight break-all">{c.nome}</span>
-                                    <span className="text-[10px] text-muted-foreground block truncate">{c.especialidade || 'Sem especialidade'}</span>
-                                    {c.is_convidado ? (
-                                       <Badge variant="secondary" className="bg-amber-500/10 text-amber-700 text-[9px] mt-1 uppercase border-none">Convidado (Preço Fechado)</Badge>
-                                    ) : c.em_recesso ? (
-                                       <Badge variant="secondary" className="bg-blue-500/10 text-blue-700 text-[9px] mt-1 uppercase border-none">Em Recesso / Férias</Badge>
-                                    ) : (
-                                       <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-700 text-[9px] mt-1 uppercase border-none">Acesso ao App</Badge>
-                                    )}
+                                    <span className="font-bold text-sm block leading-snug break-words">{c.nome}</span>
+                                    <span className="text-[11px] text-muted-foreground block truncate mt-0.5">{c.especialidade || 'Sem especialidade definida'}</span>
+                                    <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                                      {c.is_convidado ? (
+                                         <Badge variant="secondary" className="bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[9px] uppercase border-none">Convidado</Badge>
+                                      ) : c.em_recesso ? (
+                                         <Badge variant="secondary" className="bg-blue-500/15 text-blue-700 dark:text-blue-400 text-[9px] uppercase border-none">Recesso</Badge>
+                                      ) : c.status_ativo === false ? (
+                                         <Badge variant="secondary" className="bg-slate-500/15 text-slate-600 dark:text-slate-300 text-[9px] uppercase border-none">Inativo</Badge>
+                                      ) : (
+                                         <Badge variant="secondary" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[9px] uppercase border-none">Ativo</Badge>
+                                      )}
+                                      {!c.is_convidado && c.perfil === 'admin' && (
+                                         <Badge variant="outline" className="text-[9px] border-primary/40 text-primary gap-0.5"><ShieldCheck className="w-2.5 h-2.5" /> Admin</Badge>
+                                      )}
+                                      {!c.is_convidado && c.perfil === 'financeiro' && (
+                                         <Badge variant="outline" className="text-[9px] border-amber-500/40 text-amber-600 dark:text-amber-400">Financeiro</Badge>
+                                      )}
+                                    </div>
                                   </div>
                                </div>
                                {c.is_convidado && (
@@ -174,8 +281,8 @@ export default function EquipeAcessosTab() {
 
                       {/* 🌟 SELETOR DE CATEGORIA DE ACESSO (CONSULTOR / FINANCEIRO / ADMIN) */}
                       {!c.is_convidado && (
-                        <div className="flex items-center justify-between bg-muted/20 px-3 py-2 rounded-lg border border-border/60 gap-2">
-                          <Label className="text-xs font-semibold text-muted-foreground">
+                        <div className="flex items-center justify-between bg-muted/20 px-2.5 py-1.5 rounded-lg border border-border/60 gap-2">
+                          <Label className="text-[11px] font-semibold text-muted-foreground">
                             Categoria:
                           </Label>
                           <Select
@@ -194,7 +301,7 @@ export default function EquipeAcessosTab() {
                               carregarDadosDoBanco();
                             }}
                           >
-                            <SelectTrigger className="h-8 w-44 text-xs font-bold bg-background">
+                            <SelectTrigger className="h-7 w-40 text-[11px] font-bold bg-background">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -212,15 +319,15 @@ export default function EquipeAcessosTab() {
                         const foiAlterado = metasEdit[c.id] !== undefined && metasEdit[c.id] !== (c.horas_minimas_mes || 0);
 
                         return (
-                          <div className="flex items-center justify-between bg-muted/30 px-3 py-2 rounded-lg border border-border/60 gap-2">
+                          <div className="flex items-center justify-between bg-muted/30 px-2.5 py-1.5 rounded-lg border border-border/60 gap-2">
                             <div className="flex items-center gap-1.5">
                               <Target className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              <Label htmlFor={`meta-${c.id}`} className="text-xs font-semibold text-foreground/90">
-                                Hora Meta / Ciclo:
+                              <Label htmlFor={`meta-${c.id}`} className="text-[11px] font-semibold text-foreground/90">
+                                Meta / Ciclo:
                               </Label>
                             </div>
                             <div className="flex items-center gap-1.5">
-                              <div className="relative flex items-center w-20">
+                              <div className="relative flex items-center w-[72px]">
                                 <Input
                                   id={`meta-${c.id}`}
                                   type="number"
@@ -236,7 +343,7 @@ export default function EquipeAcessosTab() {
                                       setMetasEdit(prev => { const n = { ...prev }; delete n[c.id]; return n; });
                                     }
                                   }}
-                                  className={`h-8 pr-5 text-right font-mono font-bold text-xs bg-background transition-colors ${
+                                  className={`h-7 pr-5 text-right font-mono font-bold text-[11px] bg-background transition-colors ${
                                     foiAlterado ? 'border-amber-500 ring-1 ring-amber-500/30' : 'border-emerald-500/30 focus-visible:ring-emerald-500'
                                   }`}
                                 />
@@ -251,13 +358,13 @@ export default function EquipeAcessosTab() {
                                   setMetasEdit(prev => { const n = { ...prev }; delete n[c.id]; return n; });
                                 }}
                                 title="Confirmar e salvar Hora Meta"
-                                className={`h-8 px-2.5 text-[10px] font-bold gap-1 transition-all ${
+                                className={`h-7 px-2 text-[10px] font-bold gap-1 transition-all ${
                                   foiAlterado
                                     ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
                                     : 'border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/10'
                                 }`}
                               >
-                                <Check className="w-3.5 h-3.5" />
+                                <Check className="w-3 h-3" />
                                 {foiAlterado ? 'Salvar' : 'OK'}
                               </Button>
                             </div>
@@ -265,7 +372,7 @@ export default function EquipeAcessosTab() {
                         );
                       })()}
                       
-                      <div className="flex items-center justify-between border-t pt-3 mt-auto">
+                      <div className="flex items-center justify-between border-t pt-2.5 mt-auto">
                         <div className="flex items-center gap-2">
                            <Switch 
                               id={`status-${c.id}`} 
@@ -298,6 +405,8 @@ export default function EquipeAcessosTab() {
                       </div>
                     </div>
                   ))}
+                  </div>
+                  )}
                 </div>
               )}
 
@@ -695,35 +804,50 @@ export default function EquipeAcessosTab() {
                       </div>
                     </div>
 
-                    {/* 🌟 BANNER DE ALERTA DE PROSPECÇÃO (QUANDO O SALDO/ALOCAÇÃO NÃO ATINGE A META) */}
+                    {/* BANNER COLAPSÁVEL DE ALERTA DE PROSPECÇÃO */}
                     {alertasCapacidade.length > 0 && (
-                      <div className="bg-red-500/10 border-l-4 border-red-500 p-4 rounded-r-xl border shadow-xs animate-in fade-in-50">
-                        <div className="flex items-start gap-3">
-                          <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5 animate-bounce" />
-                          <div className="flex-1 space-y-2">
-                            <div>
-                              <h4 className="text-xs font-black uppercase tracking-wider text-red-700 dark:text-red-400">
-                                Alerta de Capacidade / Necessidade de Prospecção ({alertasCapacidade.length} ocorrência{alertasCapacidade.length > 1 ? 's' : ''})
+                      <div className="bg-red-500/10 border-l-4 border-red-500 px-4 py-3 rounded-r-xl border shadow-xs animate-in fade-in-50">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                            <div className="min-w-0">
+                              <h4 className="text-xs font-bold uppercase tracking-wider text-red-700 dark:text-red-400">
+                                {alertasCapacidade.length} alerta{alertasCapacidade.length > 1 ? 's' : ''} de capacidade abaixo da Hora Meta
                               </h4>
-                              <p className="text-xs text-muted-foreground mt-0.5">
+                              <p className="text-[11px] text-muted-foreground truncate">
                                 {capModoVisao === 'matriz'
-                                  ? 'Os consultores abaixo ficarão com estoque de horas na Matriz abaixo da Hora Meta mínima nos ciclos indicados (necessário prospectar/aditivar contratos):'
-                                  : 'Os consultores abaixo estão com horas alocadas abaixo da Hora Meta nos ciclos indicados (necessário distribuir horas ou prospectar demandas):'}
+                                  ? 'Estoque na Matriz projetado abaixo da meta mínima em um ou mais ciclos.'
+                                  : 'Total alocado no mês abaixo da meta em um ou mais ciclos.'}
                               </p>
                             </div>
-                            <div className="flex flex-wrap gap-2">
-                              {alertasCapacidade.map((al, i) => (
-                                <Badge
-                                  key={i}
-                                  variant="outline"
-                                  className="bg-background/90 border-red-500/30 text-red-700 dark:text-red-400 font-mono text-[10px] py-1 px-2.5"
-                                >
-                                  <strong>{al.consultorNome.split(' ')[0]}</strong> • {al.cicloNome}: Disp. {al.disponivel}h / Meta {al.meta}h (Faltam {al.deficit}h)
-                                </Badge>
-                              ))}
-                            </div>
                           </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setAlertasExpandidos(prev => !prev)}
+                            className="h-7 text-[11px] border-red-500/30 text-red-700 dark:text-red-400 hover:bg-red-500/10 gap-1 shrink-0"
+                          >
+                            {alertasExpandidos ? (
+                              <>Ocultar detalhes <ChevronUp className="w-3.5 h-3.5" /></>
+                            ) : (
+                              <>Ver detalhes ({alertasCapacidade.length}) <ChevronDown className="w-3.5 h-3.5" /></>
+                            )}
+                          </Button>
                         </div>
+                        {alertasExpandidos && (
+                          <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-red-500/20 max-h-40 overflow-y-auto scrollbar-thin">
+                            {alertasCapacidade.map((al, i) => (
+                              <Badge
+                                key={i}
+                                variant="outline"
+                                className="bg-background/90 border-red-500/30 text-red-700 dark:text-red-400 font-mono text-[10px] py-1 px-2.5"
+                              >
+                                <strong>{al.consultorNome.split(' ')[0]}</strong> • {al.cicloNome}: {al.disponivel}h / {al.meta}h (faltam {al.deficit}h)
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -953,7 +1077,7 @@ export default function EquipeAcessosTab() {
 
               {/* SUB-ABA 3: PERFORMANCE DA EQUIPE (VELOCITY) */}
               {subAbaEquipe === 'performance' && (() => {
-                 const desempenho = consultores.filter(c => c.status_ativo).map(c => {
+                 const desempenho = consultores.filter(c => c.status_ativo !== false).map(c => {
                     const uTimes = allTimesheets.filter(t => t.user_id === c.id);
                     const mesesTrabalhados = new Map<string, { horas: number, contratos: Set<string>, atividades: Map<string, number> }>();
                     
@@ -997,7 +1121,7 @@ export default function EquipeAcessosTab() {
                         dadosMes.atividades.set(aKey, (dadosMes.atividades.get(aKey) || 0) + dur);
                     });
 
-                    const ultimosMeses = Array.from(mesesTrabalhados.keys()).sort().slice(-6);
+                    const ultimosMeses = Array.from(mesesTrabalhados.keys()).sort().slice(-4);
                     
                     let somaHoras = 0; let somaContratos = 0; let focos: number[] = [];
                     const chartData: any[] = [];
@@ -1019,14 +1143,15 @@ export default function EquipeAcessosTab() {
                     });
 
                     const qtd = ultimosMeses.length;
-                    return { 
-                        ...c, 
-                        mediaHoras: qtd > 0 ? (somaHoras / qtd) : 0, 
+                    return {
+                        ...c,
+                        somaHoras,
+                        mediaHoras: qtd > 0 ? (somaHoras / qtd) : 0,
                         mediaContratos: qtd > 0 ? (somaContratos / qtd) : 0,
                         mediaFoco: focos.length > 0 ? (focos.reduce((a,b)=>a+b,0) / focos.length) : 0,
-                        chartData 
+                        chartData
                     };
-                 }).sort((a,b) => b.mediaHoras - a.mediaHoras);
+                 }).filter(c => c.somaHoras > 0).sort((a,b) => b.mediaHoras - a.mediaHoras);
 
                  return (
                    <div className="space-y-6 animate-in fade-in-50">
@@ -1036,12 +1161,24 @@ export default function EquipeAcessosTab() {
                              <Activity className="w-4 h-4"/> Curva de Velocidade & Capacidade (Velocity)
                              <span title="Análise puramente em horas efetivas do quão rápido o consultor produz historicamente e quantos clientes atende simultaneamente." className="cursor-help"><HelpCircle className="w-4 h-4 text-muted-foreground hover:text-primary transition-colors" /></span>
                           </h3>
-                          <p className="text-xs text-muted-foreground mt-0.5">Indicadores reais de mochila de engenharia: Horas Entregues, Carga Paralela e Foco Direcional.</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">Média e histórico dos <strong>últimos 4 ciclos fechados</strong> (exibe apenas consultores ativos com horas lançadas).</p>
                        </div>
+                       <Badge variant="outline" className="text-xs font-mono border-primary/30 text-primary shrink-0">
+                         {desempenho.length} consultor(es) • Janela: 4 meses
+                       </Badge>
                      </div>
 
-                     <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-                        {desempenho.map(c => (
+                     {desempenho.length === 0 ? (
+                       <div className="border-2 border-dashed rounded-xl p-10 text-center text-muted-foreground bg-muted/10">
+                         <Activity className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                         <p className="text-sm font-semibold">Nenhum consultor ativo com horas fechadas nos últimos 4 ciclos.</p>
+                       </div>
+                     ) : (
+                     <div className="grid gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+                        {desempenho.map(c => {
+                           const espAtual = especialidadesEdit[c.id] !== undefined ? especialidadesEdit[c.id] : (c.especialidade || '');
+                           const espAlterada = especialidadesEdit[c.id] !== undefined && especialidadesEdit[c.id].trim() !== (c.especialidade || '').trim();
+                           return (
                            <Card key={c.id} className="shadow-sm overflow-hidden border-border/60 hover:border-primary/40 transition-colors flex flex-col group">
                               <div className="p-4 flex items-start gap-4">
                                  {c.avatar_url ? (
@@ -1053,26 +1190,37 @@ export default function EquipeAcessosTab() {
                                  )}
                                  <div className="flex-1 min-w-0">
                                     <h3 className="font-bold text-foreground text-sm truncate">{c.nome}</h3>
-                                    <Input 
-                                       placeholder="Definir especialidade..." 
-                                       defaultValue={c.especialidade || ''}
-                                       onBlur={async (e) => {
-                                          const val = e.target.value;
-                                          if(val !== c.especialidade) {
-                                             setConsultores(p => p.map(u => u.id === c.id ? { ...u, especialidade: val } : u));
-                                             await supabase.from('consultores').update({ especialidade: val }).eq('id', c.id);
-                                             await registrarLog("Especialidade Editada", `A especialidade de engenharia de ${c.nome} foi atualizada para "${val}".`);
-                                             toast.success("Especialidade salva!");
+                                    <div className="flex items-center gap-1.5 mt-1.5">
+                                      <Input
+                                        placeholder="Especialidade..."
+                                        value={espAtual}
+                                        onChange={(e) => setEspecialidadesEdit(prev => ({ ...prev, [c.id]: e.target.value }))}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            salvarEspecialidade(c, espAtual);
                                           }
-                                       }}
-                                       className="h-7 text-[10px] mt-1 bg-muted/20 border-transparent hover:border-primary/30 focus-visible:ring-primary shadow-none"
-                                    />
+                                        }}
+                                        className={`h-7 text-[11px] bg-muted/30 transition-colors ${espAlterada ? 'border-amber-500 ring-1 ring-amber-500/30' : 'border-border/60 focus-visible:ring-primary'}`}
+                                      />
+                                      <Button
+                                        type="button"
+                                        size="icon"
+                                        variant={espAlterada ? 'default' : 'outline'}
+                                        disabled={salvandoEspId === c.id}
+                                        onClick={() => salvarEspecialidade(c, espAtual)}
+                                        title="Confirmar e salvar especialidade"
+                                        className={`h-7 w-7 shrink-0 transition-all ${espAlterada ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10'}`}
+                                      >
+                                        {salvandoEspId === c.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                      </Button>
+                                    </div>
                                  </div>
                               </div>
 
                               <div className="px-5 pb-4 grid grid-cols-2 gap-4 border-b border-border/60">
                                  <div className="space-y-1.5">
-                                    <span className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-1"><Zap className="w-3.5 h-3.5 text-amber-500"/> Entrega Média</span>
+                                    <span className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-1"><Zap className="w-3.5 h-3.5 text-amber-500"/> Entrega Média (4m)</span>
                                     <div className="flex items-baseline gap-1">
                                       <p className="text-2xl font-black font-mono text-primary leading-none">{c.mediaHoras.toFixed(0)}<span className="text-sm text-muted-foreground font-semibold">h</span></p>
                                     </div>
@@ -1116,15 +1264,17 @@ export default function EquipeAcessosTab() {
                                              <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
                                           </linearGradient>
                                        </defs>
-                                       <RechartsTooltip cursor={false} contentStyle={{borderRadius: '8px', fontSize: '12px'}} formatter={(v: number) => [`${v}h entregues`, 'Histórico de Horas']} />
+                                       <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#888888' }} interval="preserveStartEnd" />
+                                       <RechartsTooltip cursor={false} contentStyle={{borderRadius: '8px', fontSize: '12px'}} formatter={(v: number) => [`${v.toFixed(2).replace('.', ',')}h entregues`, 'Histórico (4m)']} />
                                        <Area type="monotone" dataKey="horas" stroke="#3b82f6" strokeWidth={2} fillOpacity={1} fill={`url(#colorPerf-${c.id})`} />
                                     </AreaChart>
                                  </ResponsiveContainer>
-                                 {c.chartData.length === 0 && <div className="absolute inset-0 flex items-center justify-center text-[10px] text-muted-foreground uppercase font-bold">Sem dados de horas finalizadas</div>}
                               </div>
                            </Card>
-                        ))}
+                           );
+                        })}
                      </div>
+                     )}
                    </div>
                  );
               })()}
