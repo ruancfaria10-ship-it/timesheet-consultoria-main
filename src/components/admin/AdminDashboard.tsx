@@ -294,7 +294,7 @@ export function AdminDashboard() {
                                  </div>
                                </td>
                                <td className="p-2.5 font-mono">{MESES_NOME[parseInt(r.mes)]}/{r.ano}</td>
-                               <td className="p-2.5 text-right font-bold text-amber-600">{r.saldoRemanescente.toFixed(1)}h</td>
+                               <td className="p-2.5 text-right font-bold text-amber-600">{formatHoursBR(r.saldoRemanescente)}</td>
                              </tr>
                            ))}
                          </tbody>
@@ -302,7 +302,7 @@ export function AdminDashboard() {
                      </div>
                      <div className="bg-amber-500/10 border border-amber-500/20 p-3 rounded-xl flex justify-between items-center mt-2 shadow-sm">
                        <span className="font-bold text-amber-700">Saldo Total de Ajuste (Liquidar Sobras / Cobrir Déficits):</span>
-                       <span className="font-mono text-xl font-black text-amber-700">{reguaData.reduce((sum, r) => sum + r.saldoRemanescente, 0).toFixed(1)}h</span>
+                       <span className="font-mono text-xl font-black text-amber-700">{formatHoursBR(reguaData.reduce((sum, r) => sum + r.saldoRemanescente, 0))}</span>
                      </div>
                    </>
                 )}
@@ -344,13 +344,13 @@ export function AdminDashboard() {
                                  ↳ {r.atividade}
                                </span>
                              </td>
-                             <td className="p-2.5 text-right font-mono">{r.orcado.toFixed(1)}h</td>
-                             <td className="p-2.5 text-right font-mono text-foreground font-bold">{r.gasto.toFixed(1)}h</td>
+                             <td className="p-2.5 text-right font-mono">{formatHoursBR(r.orcado)}</td>
+                             <td className="p-2.5 text-right font-mono text-foreground font-bold">{formatHoursBR(r.gasto)}</td>
                              <td className="p-2.5 text-center">
                                 {r.diferenca > 0 ? (
-                                   <Badge variant="outline" className="text-amber-600 bg-amber-500/10 border-amber-500/30 whitespace-nowrap">Liquida -{r.diferenca.toFixed(1)}h</Badge>
+                                   <Badge variant="outline" className="text-amber-600 bg-amber-500/10 border-amber-500/30 whitespace-nowrap">Liquida -{formatHoursBR(r.diferenca)}</Badge>
                                 ) : (
-                                   <Badge variant="outline" className="text-blue-600 bg-blue-500/10 border-blue-500/30 whitespace-nowrap">Cobre +{Math.abs(r.diferenca).toFixed(1)}h</Badge>
+                                   <Badge variant="outline" className="text-blue-600 bg-blue-500/10 border-blue-500/30 whitespace-nowrap">Cobre +{formatHoursBR(Math.abs(r.diferenca))}</Badge>
                                 )}
                              </td>
                            </tr>
@@ -391,8 +391,8 @@ export function AdminDashboard() {
                                  OS: {r.osCodigo}
                                </span>
                              </td>
-                             <td className="p-2.5 text-right font-mono text-red-500 line-through">{r.orcado.toFixed(1)}h</td>
-                             <td className="p-2.5 text-right font-mono text-green-600 font-bold">{r.novoTeto.toFixed(1)}h</td>
+                             <td className="p-2.5 text-right font-mono text-red-500 line-through">{formatHoursBR(r.orcado)}</td>
+                             <td className="p-2.5 text-right font-mono text-green-600 font-bold">{formatHoursBR(r.novoTeto)}</td>
                            </tr>
                          ))}
                        </tbody>

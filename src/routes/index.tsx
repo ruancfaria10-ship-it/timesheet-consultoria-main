@@ -663,13 +663,13 @@ function TimesheetPage() {
   const pieData = useMemo(() => {
     if (panelModoData === 'intervalo') {
         if (horasTrabalhadasMesAtual === 0) return [{ name: 'Sem Registros', value: 1 }];
-        return [{ name: 'Consumido no Período', value: Number(horasTrabalhadasMesAtual.toFixed(1)) }];
+        return [{ name: 'Consumido no Período', value: Number(horasTrabalhadasMesAtual.toFixed(2)) }];
     }
 
     if (totalOrcadoMes.total === 0) return [{ name: 'Sem Registros', value: 1 }];
     const d = [
-      { name: 'Já Entregue', value: Number(horasTrabalhadasMesAtual.toFixed(1)) },
-      { name: 'Saldo a Entregar', value: Number(saldoHorasMes.toFixed(1)) }
+      { name: 'Já Entregue', value: Number(horasTrabalhadasMesAtual.toFixed(2)) },
+      { name: 'Saldo a Entregar', value: Number(saldoHorasMes.toFixed(2)) }
     ].filter(i => i.value > 0);
     return d.length > 0 ? d : [{ name: 'Sem Registros', value: 1 }];
   }, [horasTrabalhadasMesAtual, saldoHorasMes, totalOrcadoMes, panelModoData]);
@@ -1650,19 +1650,19 @@ function TimesheetPage() {
                                 <div className="text-right">
                                   <p className="text-[10px] text-muted-foreground uppercase">Orçado no Ciclo</p>
                                   <p className="font-mono font-bold text-foreground">
-                                    {contract.hasIlimitado && contract.totalOrcado === 0 ? <span className="text-amber-600 flex items-center justify-end"><Wrench className="w-3 h-3"/></span> : `${contract.totalOrcado.toFixed(1)}${contract.hasFechado ? '%' : 'h'}`}
+                                    {contract.hasIlimitado && contract.totalOrcado === 0 ? <span className="text-amber-600 flex items-center justify-end"><Wrench className="w-3 h-3"/></span> : (contract.hasFechado ? `${contract.totalOrcado.toFixed(1).replace('.', ',')}%` : formatHoursBR(contract.totalOrcado))}
                                   </p>
                                 </div>
                               )}
                               <div className="text-right">
                                 <p className="text-[10px] text-muted-foreground uppercase">Consumido</p>
-                                <p className="font-mono font-bold text-primary">{contract.totalGasto.toFixed(1)}{contract.hasFechado ? '%' : 'h'}</p>
+                                <p className="font-mono font-bold text-primary">{contract.hasFechado ? `${contract.totalGasto.toFixed(1).replace('.', ',')}%` : formatHoursBR(contract.totalGasto)}</p>
                               </div>
                               {panelModoData === 'ciclo' && (
                                 <div className="text-right">
                                   <p className="text-[10px] text-muted-foreground uppercase">Saldo</p>
                                   <p className={`font-mono font-bold ${contract.totalSaldo < 0 && !contract.hasIlimitado ? 'text-red-500' : 'text-green-600'}`}>
-                                    {contract.hasIlimitado && contract.totalSaldo === 0 ? <span className="text-amber-600 flex items-center justify-end"><Wrench className="w-3 h-3"/></span> : `${contract.totalSaldo.toFixed(1)}${contract.hasFechado ? '%' : 'h'}`}
+                                    {contract.hasIlimitado && contract.totalSaldo === 0 ? <span className="text-amber-600 flex items-center justify-end"><Wrench className="w-3 h-3"/></span> : (contract.hasFechado ? `${contract.totalSaldo.toFixed(1).replace('.', ',')}%` : formatHoursBR(contract.totalSaldo))}
                                   </p>
                                 </div>
                               )}

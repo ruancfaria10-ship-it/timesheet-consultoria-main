@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { MESES_NOME, ANOS_DISPONIVEIS, getCycleBoundsForContract } from '@/lib/date-cycles'
+import { formatHoursBR } from '@/lib/format'
 import { PlusCircle, Trash2, Loader2, Pencil, Check, Layers, CalendarDays, Target, AlertTriangle, UserCog, Briefcase, Users, HelpCircle, Activity, Zap, Search, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react'
 import { Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, AreaChart, Area, ComposedChart, Line, Legend } from 'recharts'
 import { CORES_GRAFICO } from '@/lib/timesheet-types'
@@ -553,8 +554,8 @@ export default function EquipeAcessosTab() {
                       // Opção A: Distribuição Mensal (Barras refletem o Total Alocado no Ciclo)
                       const saldoMensal = Math.max(0, orcadoMes - gastoMes);
                       const alocadoExibido = isPastCycle && orcadoMes === 0
-                        ? Number(gastoMes.toFixed(1))
-                        : Number(orcadoMes.toFixed(1));
+                        ? Number(gastoMes.toFixed(2))
+                        : Number(orcadoMes.toFixed(2));
 
                       ponto[`saldo_${cons.id}`] = alocadoExibido;
                       ponto[`orcado_${cons.id}`] = alocadoExibido;
@@ -562,8 +563,8 @@ export default function EquipeAcessosTab() {
                         modo: 'mensal',
                         isPastCycle,
                         orcadoMes: alocadoExibido,
-                        gastoMes: Number(gastoMes.toFixed(1)),
-                        saldoExibido: Number(saldoMensal.toFixed(1)),
+                        gastoMes: Number(gastoMes.toFixed(2)),
+                        saldoExibido: Number(saldoMensal.toFixed(2)),
                         meta,
                       };
 
@@ -572,15 +573,15 @@ export default function EquipeAcessosTab() {
                           consultorNome: cons.nome,
                           cicloNome: `${MESES_NOME[cMes].substring(0, 3)}/${cAnoStr.substring(2)}`,
                           meta,
-                          disponivel: Number(orcadoMes.toFixed(1)),
-                          deficit: Number((meta - orcadoMes).toFixed(1)),
+                          disponivel: Number(orcadoMes.toFixed(2)),
+                          deficit: Number((meta - orcadoMes).toFixed(2)),
                           modo: 'mensal',
                         });
                       }
                     } else {
                       // Opção B: Projeção de Estoque da Linha de Base (Matriz s/ Overhead)
                       if (isPastCycle) {
-                        const valorExibido = Number(gastoMes.toFixed(1));
+                        const valorExibido = Number(gastoMes.toFixed(2));
                         ponto[`saldo_${cons.id}`] = valorExibido;
                         ponto.detalhesConsultor[cons.id] = {
                           modo: 'matriz',
@@ -591,7 +592,7 @@ export default function EquipeAcessosTab() {
                         };
                       } else {
                         const estoqueDisponivelNoInicioDoCiclo = Math.max(0, estoqueAcumuladoTemp[cons.id] || 0);
-                        const valorExibido = Number(estoqueDisponivelNoInicioDoCiclo.toFixed(1));
+                        const valorExibido = Number(estoqueDisponivelNoInicioDoCiclo.toFixed(2));
 
                         // 🌟 REGRA DO GESTOR:
                         // Se o ciclo já foi alocado acima (ou igual) à meta, abate o valor Alocado (orcadoMes) do teto.
@@ -604,15 +605,15 @@ export default function EquipeAcessosTab() {
                         const saldoAposAbatimento = Math.max(0, estoqueDisponivelNoInicioDoCiclo - abatimentoProjetado);
 
                         ponto[`saldo_${cons.id}`] = valorExibido;
-                        ponto[`orcado_${cons.id}`] = Number(orcadoMes.toFixed(1));
+                        ponto[`orcado_${cons.id}`] = Number(orcadoMes.toFixed(2));
                         ponto.detalhesConsultor[cons.id] = {
                           modo: 'matriz',
                           isPastCycle: false,
                           estoqueInicialCiclo: valorExibido,
-                          orcadoMes: Number(orcadoMes.toFixed(1)),
+                          orcadoMes: Number(orcadoMes.toFixed(2)),
                           jaAlocadoAcimaDaMeta,
-                          abatimentoProjetado: Number(abatimentoProjetado.toFixed(1)),
-                          saldoAposMeta: Number(saldoAposAbatimento.toFixed(1)),
+                          abatimentoProjetado: Number(abatimentoProjetado.toFixed(2)),
+                          saldoAposMeta: Number(saldoAposAbatimento.toFixed(2)),
                           saldoExibido: valorExibido,
                           meta,
                         };
@@ -624,7 +625,7 @@ export default function EquipeAcessosTab() {
                             cicloNome: `${MESES_NOME[cMes].substring(0, 3)}/${cAnoStr.substring(2)}`,
                             meta,
                             disponivel: valorExibido,
-                            deficit: Number((meta - estoqueDisponivelNoInicioDoCiclo).toFixed(1)),
+                            deficit: Number((meta - estoqueDisponivelNoInicioDoCiclo).toFixed(2)),
                             modo: 'matriz',
                           });
                         }
@@ -843,7 +844,7 @@ export default function EquipeAcessosTab() {
                                 variant="outline"
                                 className="bg-background/90 border-red-500/30 text-red-700 dark:text-red-400 font-mono text-[10px] py-1 px-2.5"
                               >
-                                <strong>{al.consultorNome.split(' ')[0]}</strong> • {al.cicloNome}: {al.disponivel}h / {al.meta}h (faltam {al.deficit}h)
+                                <strong>{al.consultorNome.split(' ')[0]}</strong> • {al.cicloNome}: {formatHoursBR(al.disponivel)} / {formatHoursBR(al.meta)} (faltam {formatHoursBR(al.deficit)})
                               </Badge>
                             ))}
                           </div>
@@ -1139,7 +1140,7 @@ export default function EquipeAcessosTab() {
                         const focoMes = dados.horas > 0 ? (top2 / dados.horas) * 100 : 0;
                         focos.push(focoMes);
 
-                        chartData.push({ name: labelMes, horas: Number(dados.horas.toFixed(1)) });
+                        chartData.push({ name: labelMes, horas: Number(dados.horas.toFixed(2)) });
                     });
 
                     const qtd = ultimosMeses.length;

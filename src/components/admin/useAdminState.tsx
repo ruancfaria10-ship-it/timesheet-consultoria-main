@@ -275,7 +275,7 @@ export function useAdminState() {
     
     if (apontamentosFeitos.length > 0) {
        const horasTotais = apontamentosFeitos.reduce((sum, t) => sum + (new Date(t.end_at || Date.now()).getTime() - new Date(t.start_at).getTime()), 0) / 3600000;
-       const msg = `⚠️ ALERTA DE EXCLUSÃO PROFUNDA!\n\nExistem ${apontamentosFeitos.length} apontamentos registrados nesta disciplina, totalizando ${horasTotais.toFixed(1)}h.\n\nSe você prosseguir, TODOS ESSES APONTAMENTOS SERÃO EXCLUÍDOS DO SISTEMA para sempre.\n\nTem certeza absoluta que deseja deletar tudo isso?`;
+       const msg = `⚠️ ALERTA DE EXCLUSÃO PROFUNDA!\n\nExistem ${apontamentosFeitos.length} apontamentos registrados nesta disciplina, totalizando ${formatHoursBR(horasTotais)}.\n\nSe você prosseguir, TODOS ESSES APONTAMENTOS SERÃO EXCLUÍDOS DO SISTEMA para sempre.\n\nTem certeza absoluta que deseja deletar tudo isso?`;
        if (!window.confirm(msg)) return;
     } else {
        if (!window.confirm(`Remover a disciplina "${ativNome}" do catálogo deste contrato e apagá-la da matriz?`)) return;
@@ -982,7 +982,7 @@ export function useAdminState() {
         }
         
         if (tetoDestaOS + tetoOutrasOS > cObj.teto_global_horas) {
-            alert(`❌ TETO GLOBAL DA ASSESSORIA EXCEDIDO!\n\nEste contrato de assessoria tem um Teto Global de ${cObj.teto_global_horas}h.\nOutras Ordens de Serviço (OS) já bloqueiam ${tetoOutrasOS}h da Matriz.\nO máximo que você pode distribuir para a equipe nesta OS é ${(cObj.teto_global_horas - tetoOutrasOS).toFixed(1)}h.\n\nVocê tentou alocar ${tetoDestaOS}h. Reduza o teto dos consultores.`);
+            alert(`❌ TETO GLOBAL DA ASSESSORIA EXCEDIDO!\n\nEste contrato de assessoria tem um Teto Global de ${formatHoursBR(cObj.teto_global_horas)}.\nOutras Ordens de Serviço (OS) já bloqueiam ${formatHoursBR(tetoOutrasOS)} da Matriz.\nO máximo que você pode distribuir para a equipe nesta OS é ${formatHoursBR(cObj.teto_global_horas - tetoOutrasOS)}.\n\nVocê tentou alocar ${formatHoursBR(tetoDestaOS)}. Reduza o teto dos consultores.`);
             setSalvando(false);
             return;
         }
@@ -1787,7 +1787,7 @@ export function useAdminState() {
     try {
       const cNome = consultores.find(c => c.id === gestaoConsultor)?.nome || 'Consultor';
       const cContrato = contObj?.codigo || 'Desconhecido';
-      const dur = durH.toFixed(1);
+      const dur = formatHoursBR(durH, false);
 
       if(gestaoEditandoId) {
         const oldEntry = allTimesheets.find(t => t.id === gestaoEditandoId);
@@ -2180,9 +2180,9 @@ export function useAdminState() {
           breakdownConsultores.push({
             id: cons.id,
             nome: cons.nome,
-            orcado: Number(orcadoCons.toFixed(1)),
-            gasto: Number(gastoCons.toFixed(1)),
-            saldo: Number(saldoCons.toFixed(1)),
+            orcado: Number(orcadoCons.toFixed(2)),
+            gasto: Number(gastoCons.toFixed(2)),
+            saldo: Number(saldoCons.toFixed(2)),
             teveRegua: reguaCons,
           });
 
@@ -2210,10 +2210,10 @@ export function useAdminState() {
       return {
         name: `${MESES_NOME[cMes].substring(0, 3)}/${cAnoStr.substring(2)}`,
         cicloCompleto: `${MESES_NOME[cMes]}/${cAnoStr}`,
-        orcado: Number(orcadoCiclo.toFixed(1)),
-        consumido: Number(gastoCiclo.toFixed(1)),
-        saldo: Number(Math.max(0, saldoLiquidoCiclo).toFixed(1)),
-        saldoReal: Number(saldoLiquidoCiclo.toFixed(1)),
+        orcado: Number(orcadoCiclo.toFixed(2)),
+        consumido: Number(gastoCiclo.toFixed(2)),
+        saldo: Number(Math.max(0, saldoLiquidoCiclo).toFixed(2)),
+        saldoReal: Number(saldoLiquidoCiclo.toFixed(2)),
         teveReguaNoCiclo,
         breakdownConsultores,
       };
@@ -2222,10 +2222,10 @@ export function useAdminState() {
     const rankingSaldoConsultores = Array.from(acumuladoConsultoresMap.values())
       .map(c => ({
         ...c,
-        orcadoTotal: Number(c.orcadoTotal.toFixed(1)),
-        gastoTotal: Number(c.gastoTotal.toFixed(1)),
-        saldoTotal: Number(c.saldoTotal.toFixed(1)),
-        saldoSalvoRegua: Number(c.saldoSalvoRegua.toFixed(1)),
+        orcadoTotal: Number(c.orcadoTotal.toFixed(2)),
+        gastoTotal: Number(c.gastoTotal.toFixed(2)),
+        saldoTotal: Number(c.saldoTotal.toFixed(2)),
+        saldoSalvoRegua: Number(c.saldoSalvoRegua.toFixed(2)),
       }))
       .sort((a, b) => b.saldoTotal - a.saldoTotal);
 
@@ -2305,12 +2305,12 @@ export function useAdminState() {
           const row = sheet.addRow({
              cod_contrato: ct.codigo,
              nome_contrato: ct.nome,
-             orcado: isFechado ? Number((orcadoVal / 100).toFixed(4)) : Number(orcadoVal.toFixed(1)),
-             gasto: isFechado ? Number((gastoVal / 100).toFixed(4)) : Number(gastoVal.toFixed(1)),
-             saldo: isFechado ? Number((saldoVal / 100).toFixed(4)) : Number(saldoVal.toFixed(1))
+             orcado: isFechado ? Number((orcadoVal / 100).toFixed(4)) : Number(orcadoVal.toFixed(2)),
+             gasto: isFechado ? Number((gastoVal / 100).toFixed(4)) : Number(gastoVal.toFixed(2)),
+             saldo: isFechado ? Number((saldoVal / 100).toFixed(4)) : Number(saldoVal.toFixed(2))
           });
 
-          const formatoCelula = isFechado ? '0.0%' : '0.0';
+          const formatoCelula = isFechado ? '0.0%' : '0.00';
           row.getCell('orcado').numFmt = formatoCelula;
           row.getCell('gasto').numFmt = formatoCelula;
           row.getCell('saldo').numFmt = formatoCelula;
@@ -2486,14 +2486,14 @@ export function useAdminState() {
       
       if (c.horas_minimas_mes > 0) {
         const percentual = (horasTrabalhadas / c.horas_minimas_mes) * 100;
-        if (percentual < 30 && jaPassouDaMetade) ociosos.push({ id: c.id, nome: c.nome, trabalhadas: horasTrabalhadas.toFixed(1), meta: c.horas_minimas_mes, percentual: percentual.toFixed(1) })
+        if (percentual < 30 && jaPassouDaMetade) ociosos.push({ id: c.id, nome: c.nome, trabalhadas: formatHoursBR(horasTrabalhadas, false), meta: c.horas_minimas_mes, percentual: percentual.toFixed(1) })
       }
       
       const alocMesAtual = allAlocacoes.filter(a => a.user_id === c.id && a.mes === refMonth.toString() && a.ano === refYear.toString() && a.atividade !== 'Preço Fechado (Medição)');
       const orcadoMensalTotal = alocMesAtual.reduce((sum, a) => sum + a.horas_disponiveis, 0);
       if (orcadoMensalTotal > 0) {
          const percGasto = (horasTrabalhadas / orcadoMensalTotal) * 100;
-         if (percGasto >= 70) estouradosConsultor.push({ nome: c.nome, orcado: orcadoMensalTotal, consumido: horasTrabalhadas.toFixed(1), perc: percGasto.toFixed(1) });
+         if (percGasto >= 70) estouradosConsultor.push({ nome: c.nome, orcado: orcadoMensalTotal, consumido: formatHoursBR(horasTrabalhadas, false), perc: percGasto.toFixed(1) });
       }
     });
 
@@ -2516,7 +2516,7 @@ export function useAdminState() {
          const tsAssessoria = tsContrato.reduce((sum, t) => sum + (new Date(t.end_at!).getTime() - new Date(t.start_at).getTime()) / 3600000, 0);
          if (cont.teto_global_horas > 0) {
             const percAsses = (tsAssessoria / cont.teto_global_horas) * 100;
-            if (percAsses >= 70) estouradosAssessoria.push({ codigo: cont.codigo, orcado: cont.teto_global_horas, consumido: tsAssessoria.toFixed(1), perc: percAsses.toFixed(1) });
+            if (percAsses >= 70) estouradosAssessoria.push({ codigo: cont.codigo, orcado: cont.teto_global_horas, consumido: formatHoursBR(tsAssessoria, false), perc: percAsses.toFixed(1) });
          }
 
          // Varre as OSs
@@ -2532,7 +2532,7 @@ export function useAdminState() {
             
             if (orcadoOS > 0) {
                const percOs = (tsOs / orcadoOS) * 100;
-               if (percOs >= 70) estouradosOS.push({ contrato: cont.codigo, os: os.codigo, orcado: orcadoOS, consumido: tsOs.toFixed(1), perc: percOs.toFixed(1) });
+               if (percOs >= 70) estouradosOS.push({ contrato: cont.codigo, os: os.codigo, orcado: orcadoOS, consumido: formatHoursBR(tsOs, false), perc: percOs.toFixed(1) });
             }
          });
       }
@@ -2626,8 +2626,8 @@ export function useAdminState() {
                 rowValues.push(Number((perc / 100).toFixed(4)));
                 colFormats[colIndex] = '0.0%';
              } else if (gasto > 0) {
-                rowValues.push(Number(gasto.toFixed(1)));
-                colFormats[colIndex] = '0.0';
+                rowValues.push(Number(gasto.toFixed(2)));
+                colFormats[colIndex] = '0.00';
              } else {
                 rowValues.push('-');
              }
@@ -2787,21 +2787,21 @@ export function useAdminState() {
             if (previsto > 0 || gasto > 0) {
                const saldo = previsto - gasto;
                if (previsto > 0) {
-                  rowValues.push(Number(previsto.toFixed(1)));
-                  colFormats[startCol] = '0.0';
+                  rowValues.push(Number(previsto.toFixed(2)));
+                  colFormats[startCol] = '0.00';
                } else {
                   rowValues.push('-');
                }
 
                if (gasto > 0) {
-                  rowValues.push(Number(gasto.toFixed(1)));
-                  colFormats[startCol + 1] = '0.0';
+                  rowValues.push(Number(gasto.toFixed(2)));
+                  colFormats[startCol + 1] = '0.00';
                } else {
                   rowValues.push('-');
                }
 
-               rowValues.push(Number(saldo.toFixed(1)));
-               colFormats[startCol + 2] = '0.0';
+               rowValues.push(Number(saldo.toFixed(2)));
+               colFormats[startCol + 2] = '0.00';
             } else {
                rowValues.push('-', '-', '-');
             }
