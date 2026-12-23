@@ -112,12 +112,12 @@ export default function AjustesHorasTab() {
                      <div className="bg-muted/30 border p-3 rounded-lg flex items-center justify-between text-xs my-3 shadow-sm">
                         <div>
                            <p className="font-bold text-foreground">Saldo da Disciplina / Projeto</p>
-                           <p className="text-muted-foreground mt-0.5">Orçado: {gestaoSaldos.isSemOs ? '∞' : `${gestaoSaldos.orcado.toFixed(1)}h`} | Consumido: {gestaoSaldos.gasto.toFixed(1)}h</p>
+                           <p className="text-muted-foreground mt-0.5">Orçado: {gestaoSaldos.isSemOs ? '∞' : `${gestaoSaldos.orcado.toFixed(2).replace('.', ',')}h`} | Consumido: {gestaoSaldos.gasto.toFixed(2).replace('.', ',')}h</p>
                         </div>
                         <div className="text-right">
                            <Badge className={`font-mono shadow-sm text-white border-none ${gestaoSaldos.isSemOs ? 'bg-amber-500' : (gestaoSaldos.saldo < 0 ? 'bg-red-500' : 'bg-green-600')}`}>
                              {gestaoSaldos.isSemOs && <Wrench className="w-3 h-3 mr-1"/>}
-                             {gestaoSaldos.isSemOs ? 'Ilimitado' : `${gestaoSaldos.saldo.toFixed(1)}h livres`}
+                             {gestaoSaldos.isSemOs ? 'Ilimitado' : `${gestaoSaldos.saldo.toFixed(2).replace('.', ',')}h livres`}
                            </Badge>
                         </div>
                      </div>
@@ -215,7 +215,7 @@ export default function AjustesHorasTab() {
                             {t.notes && <p className="text-[11px] italic text-primary font-medium mt-1.5 truncate max-w-sm">"{t.notes}"</p>}
                           </div>
                           <div className="flex items-center gap-1.5">
-                            <Badge variant="secondary" className="font-mono bg-primary/10 text-primary border-none h-7 px-2 text-xs">{((e.getTime() - s.getTime()) / 3600000).toFixed(1)}h</Badge>
+                            <Badge variant="secondary" className="font-mono bg-primary/10 text-primary border-none h-7 px-2 text-xs">{((e.getTime() - s.getTime()) / 3600000).toFixed(2).replace('.', ',')}h</Badge>
                             <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-primary" onClick={() => iniciarEdicaoApontamento(t)}><Pencil className="w-3.5 h-3.5" /></Button>
                             <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-red-500 hover:bg-red-500/10" onClick={() => excluirApontamentoAdmin(t.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
                           </div>

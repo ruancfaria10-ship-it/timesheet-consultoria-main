@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { MESES_NOME, ANOS_DISPONIVEIS, getCycleBoundsForContract } from '@/lib/date-cycles'
+import { formatHoursBR } from '@/lib/format'
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from '@/components/ui/accordion'
 import {
   Loader2,
@@ -265,9 +266,9 @@ export default function PainelConsultorTab() {
               }}
             />
           ) : (
-            <div className="grid gap-6 md:grid-cols-12">
-              {/* CARTÃO DE PERFIL E RESUMO DE SAÚDE */}
-              <div className="md:col-span-4 space-y-6">
+            <div className="grid gap-6 lg:grid-cols-12 items-start">
+              {/* CARTÃO DE PERFIL E RESUMO DE SAÚDE (altura natural compacta) */}
+              <div className="lg:col-span-4 flex flex-col gap-6 min-w-0">
                 <Card className="shadow-sm border-blue-500/20 bg-blue-50/30 dark:bg-card overflow-hidden">
                   <div className="h-16 bg-linear-to-r from-blue-600 to-blue-400"></div>
                   <CardContent className="pt-0 relative px-6 pb-6">
@@ -297,7 +298,7 @@ export default function PainelConsultorTab() {
                           Budget Alocado
                         </span>
                         <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
-                          {resumoConsultorData.orcadoTotal.toFixed(1)}h
+                          {formatHoursBR(resumoConsultorData.orcadoTotal)}
                         </span>
                       </div>
                       <div className="flex justify-between items-center text-sm border-b border-blue-200/50 dark:border-border pb-2">
@@ -305,7 +306,7 @@ export default function PainelConsultorTab() {
                           Horas Consumidas
                         </span>
                         <span className="font-mono font-bold text-red-600 dark:text-red-400">
-                          {resumoConsultorData.gastoTotal.toFixed(1)}h
+                          {formatHoursBR(resumoConsultorData.gastoTotal)}
                         </span>
                       </div>
                       <div className="flex justify-between items-center text-sm bg-blue-600 text-white p-3 rounded-xl shadow-xs mt-2">
@@ -313,7 +314,7 @@ export default function PainelConsultorTab() {
                           Saldo em Conta
                         </span>
                         <span className="font-mono font-black text-lg">
-                          {resumoConsultorData.saldoTotal.toFixed(1)}h
+                          {formatHoursBR(resumoConsultorData.saldoTotal)}
                         </span>
                       </div>
                     </div>
@@ -326,7 +327,7 @@ export default function PainelConsultorTab() {
                       Consumo do Orçamento
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="flex flex-col items-center justify-center pt-6 pb-2 relative h-48">
+                  <CardContent className="flex flex-col items-center justify-center py-5 relative h-52">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
@@ -345,7 +346,7 @@ export default function PainelConsultorTab() {
                           })}
                         </Pie>
                         <RechartsTooltip
-                          formatter={(v: number) => [`${v.toFixed(1)}h`, '']}
+                          formatter={(v: number) => [formatHoursBR(v), '']}
                           contentStyle={{ borderRadius: '8px', fontSize: '12px' }}
                           wrapperStyle={{ zIndex: 100 }}
                         />
@@ -363,15 +364,15 @@ export default function PainelConsultorTab() {
                 </Card>
               </div>
 
-              {/* TABELA DE CONTRATOS DO CONSULTOR */}
-              <div className="md:col-span-8">
-                <Card className="h-full shadow-sm">
-                  <CardHeader className="border-b pb-4 bg-muted/5">
+              {/* TABELA DE CONTRATOS DO CONSULTOR — trava na mesma altura da coluna esquerda com scroll interno */}
+              <div className="lg:col-span-8 lg:relative lg:self-stretch min-h-105 min-w-0">
+                <Card className="lg:absolute lg:inset-0 flex flex-col shadow-sm">
+                  <CardHeader className="border-b pb-4 bg-muted/5 shrink-0">
                     <CardTitle className="text-sm font-bold flex items-center gap-2">
                       <Briefcase className="w-4 h-4" /> Alocações e Apontamentos neste Ciclo
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="p-4 overflow-y-auto max-h-150 bg-muted/5">
+                  <CardContent className="p-4 flex-1 min-h-0 overflow-y-auto scrollbar-thin bg-muted/5">
                     {resumoConsultorData.contratosListados.length === 0 ? (
                       <div className="p-8 text-center text-muted-foreground text-xs border border-dashed rounded-xl bg-card">
                         Este consultor não possui horas alocadas ou consumidas neste período.
@@ -403,8 +404,7 @@ export default function PainelConsultorTab() {
                                         Orçado
                                       </p>
                                       <p className="font-mono font-bold">
-                                        {ct.totalOrcado.toFixed(1)}
-                                        {ct.hasFechado ? '%' : 'h'}
+                                        {ct.hasFechado ? `${ct.totalOrcado.toFixed(1).replace('.', ',')}%` : formatHoursBR(ct.totalOrcado)}
                                       </p>
                                     </div>
                                   )}
@@ -413,8 +413,7 @@ export default function PainelConsultorTab() {
                                       Consumido
                                     </p>
                                     <p className="font-mono font-bold text-red-500">
-                                      {ct.totalGasto.toFixed(1)}
-                                      {ct.hasFechado ? '%' : 'h'}
+                                      {ct.hasFechado ? `${ct.totalGasto.toFixed(1).replace('.', ',')}%` : formatHoursBR(ct.totalGasto)}
                                     </p>
                                   </div>
                                   {modoDataFiltro === 'ciclo' && (
@@ -435,7 +434,7 @@ export default function PainelConsultorTab() {
                                       >
                                         {ct.hasFechado
                                           ? (100 - ct.totalOrcado - ct.totalGasto).toFixed(1) + '%'
-                                          : (ct.totalOrcado - ct.totalGasto).toFixed(1) + 'h'}
+                                          : (ct.totalOrcado - ct.totalGasto).toFixed(2).replace('.', ',') + 'h'}
                                       </p>
                                     </div>
                                   )}
@@ -457,15 +456,13 @@ export default function PainelConsultorTab() {
                                       <div className="flex gap-4 font-mono text-[10px] text-muted-foreground">
                                         {modoDataFiltro === 'ciclo' && (
                                           <span>
-                                            Orç: {osGroup.totalOrcadoOs.toFixed(1)}
-                                            {ct.hasFechado ? '%' : 'h'}
+                                            Orç: {ct.hasFechado ? `${osGroup.totalOrcadoOs.toFixed(1).replace('.', ',')}%` : formatHoursBR(osGroup.totalOrcadoOs)}
                                           </span>
                                         )}
                                         <span>
                                           Gast:{' '}
                                           <span className="text-red-500 font-bold">
-                                            {osGroup.totalGastoOs.toFixed(1)}
-                                            {ct.hasFechado ? '%' : 'h'}
+                                            {ct.hasFechado ? `${osGroup.totalGastoOs.toFixed(1).replace('.', ',')}%` : formatHoursBR(osGroup.totalGastoOs)}
                                           </span>
                                         </span>
                                       </div>
@@ -519,8 +516,7 @@ export default function PainelConsultorTab() {
                                                     : 'text-muted-foreground'
                                                 }`}
                                               >
-                                                {ativ.orcado.toFixed(1)}
-                                                {ativ.isFechado ? '%' : 'h'}
+                                                {ativ.isFechado ? `${ativ.orcado.toFixed(1).replace('.', ',')}%` : formatHoursBR(ativ.orcado)}
                                               </td>
                                             )}
                                             <td
@@ -528,8 +524,7 @@ export default function PainelConsultorTab() {
                                                 ativ.isFechado ? 'text-primary' : 'text-red-500'
                                               }`}
                                             >
-                                              {ativ.gasto.toFixed(1)}
-                                              {ativ.isFechado ? '%' : 'h'}
+                                              {ativ.isFechado ? `${ativ.gasto.toFixed(1).replace('.', ',')}%` : formatHoursBR(ativ.gasto)}
                                             </td>
                                             {modoDataFiltro === 'ciclo' && (
                                               <td
@@ -541,8 +536,7 @@ export default function PainelConsultorTab() {
                                                       : 'text-green-600'
                                                 }`}
                                               >
-                                                {ativ.saldo.toFixed(1)}
-                                                {ativ.isFechado ? '%' : 'h'}
+                                                {ativ.isFechado ? `${ativ.saldo.toFixed(1).replace('.', ',')}%` : formatHoursBR(ativ.saldo)}
                                               </td>
                                             )}
                                           </tr>

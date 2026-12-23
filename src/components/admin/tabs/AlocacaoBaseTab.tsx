@@ -242,8 +242,8 @@ export default function AlocacaoBaseTab() {
                                       <h4 className="font-black text-base text-foreground mb-2">{cNome}</h4>
                                       {(!isFechado) ? (
                                         <div className="flex items-center gap-3 text-[10px] uppercase tracking-wider font-mono bg-muted/40 p-1.5 rounded-lg border w-fit">
-                                          <span className="text-primary font-bold px-2">Consumido: {gastoVidaH.toFixed(1)}h</span>
-                                          <span className={`${saldoH < 0 ? 'bg-red-500 text-white' : 'bg-green-600 text-white'} px-2 py-0.5 rounded shadow-xs font-bold`}>Saldo Base: {saldoH.toFixed(1)}h</span>
+                                          <span className="text-primary font-bold px-2">Consumido: {gastoVidaH.toFixed(2).replace('.', ',')}h</span>
+                                          <span className={`${saldoH < 0 ? 'bg-red-500 text-white' : 'bg-green-600 text-white'} px-2 py-0.5 rounded shadow-xs font-bold`}>Saldo Base: {saldoH.toFixed(2).replace('.', ',')}h</span>
                                         </div>
                                       ) : (
                                         <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">Definições da Matriz</p>
@@ -251,7 +251,7 @@ export default function AlocacaoBaseTab() {
                                       
                                       <div className="mt-3 flex items-center gap-2">
                                         <Select value={item.tipo_pagamento || 'horas'} onValueChange={(val: 'horas' | 'fechado') => updateTipoPagamentoBase(item.user_id, val)}>
-                                          <SelectTrigger className="h-8 w-40 text-xs font-bold shadow-xs bg-background border-primary/20 hover:border-primary/50">
+                                          <SelectTrigger className="h-8 w-48 text-xs font-bold shadow-xs bg-background border-primary/20 hover:border-primary/50">
                                             <SelectValue />
                                           </SelectTrigger>
                                           <SelectContent>
@@ -380,10 +380,10 @@ export default function AlocacaoBaseTab() {
                                       
                                       {!isFechado && matrizRef && (
                                          <div className="flex flex-wrap items-center gap-2 mt-2 text-[10px] uppercase font-mono tracking-wider bg-muted/30 p-1.5 rounded-lg border w-fit">
-                                            <span className="text-primary font-bold px-2">Teto Matriz (OS): {matrizRef.horas_teto.toFixed(1)}h</span>
-                                            <span className="text-muted-foreground border-l border-dashed pl-2">Global Alocado: {alocadoVidaLive.toFixed(1)}h</span>
-                                            <span className="text-muted-foreground border-l border-dashed pl-2">Global Medido: {medidoVida.toFixed(1)}h</span>
-                                            <span className={`px-2 py-0.5 rounded shadow-xs font-bold ml-2 ${saldoAAlocar < 0 ? 'bg-red-500 text-white' : 'bg-green-600 text-white'}`}>Saldo Matriz: {saldoAAlocar.toFixed(1)}h</span>
+                                            <span className="text-primary font-bold px-2">Teto Matriz (OS): {matrizRef.horas_teto.toFixed(2).replace('.', ',')}h</span>
+                                            <span className="text-muted-foreground border-l border-dashed pl-2">Global Alocado: {alocadoVidaLive.toFixed(2).replace('.', ',')}h</span>
+                                            <span className="text-muted-foreground border-l border-dashed pl-2">Global Medido: {medidoVida.toFixed(2).replace('.', ',')}h</span>
+                                            <span className={`px-2 py-0.5 rounded shadow-xs font-bold ml-2 ${saldoAAlocar < 0 ? 'bg-red-500 text-white' : 'bg-green-600 text-white'}`}>Saldo Matriz: {saldoAAlocar.toFixed(2).replace('.', ',')}h</span>
                                          </div>
                                       )}
 
@@ -472,7 +472,7 @@ export default function AlocacaoBaseTab() {
                                             <div key={a.id} className="flex justify-between items-center bg-muted/10 p-3 rounded-lg w-full border border-dashed border-transparent hover:border-muted-foreground/30 transition-all">
                                               <div className="flex flex-col">
                                                  <span className="font-bold text-sm text-foreground/90">{a.nome}</span>
-                                                 {!isOverheadType && <span className="text-[9px] text-muted-foreground font-mono mt-1 uppercase tracking-wider">Histórico: {ativOutrosMeses.toFixed(1)}h Aloc. Anterior | {ativMedido.toFixed(1)}h Medido</span>}
+                                                 {!isOverheadType && <span className="text-[9px] text-muted-foreground font-mono mt-1 uppercase tracking-wider">Histórico: {ativOutrosMeses.toFixed(2).replace('.', ',')}h Aloc. Anterior | {ativMedido.toFixed(2).replace('.', ',')}h Medido</span>}
                                               </div>
                                               <div className="relative w-28">
                                                  <Input type="number" className="h-9 text-right font-bold text-sm pr-7 border-primary/20 focus-visible:ring-primary/50 bg-background shadow-xs" value={a.horas || ''} onChange={(e) => updateAtivMensal(aloc.consultorId, a.id, Number(e.target.value))} />

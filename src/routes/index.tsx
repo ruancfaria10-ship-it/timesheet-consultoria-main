@@ -1,7 +1,7 @@
 // src/routes/index.tsx
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect, useState, useMemo } from "react";
-import { Moon, Sun, Timer, LogOut, Check, Calendar, BarChart3, ArrowLeft, Lock, Unlock, MessageSquare, Trash2, Pencil, Briefcase, FolderTree, Wrench, Download, Loader2, RefreshCw, History, HelpCircle } from "lucide-react";
+import { Moon, Sun, Timer, LogOut, Check, Calendar, BarChart3, ArrowLeft, Lock, Unlock, MessageSquare, Trash2, Pencil, Briefcase, FolderTree, Wrench, Download, Loader2, RefreshCw, History, HelpCircle, PictureInPicture2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +27,15 @@ import { usePerfil } from "@/hooks/use-perfil";
 import { UpdatePassword } from "@/components/UpdatePassword";
 import { RetroHistoryList } from "@/components/timesheet/RetroHistoryList";
 import { ConsultantExtractView } from "@/components/shared/ConsultantExtractView";
+import { FloatingTimesheetPiP } from "@/components/timesheet/FloatingTimesheetPiP";
+import {
+  TIME_SLOTS_END_15,
+  TIME_SLOTS_START_15,
+  buildDateAndSlotTimestamp,
+  formatEndTimeBR,
+  formatHoursBR,
+  roundToNearest15Slot,
+} from "@/lib/format";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -194,31 +203,22 @@ function TimesheetPage() {
   useEffect(() => { localStorage.setItem("engeprice_osId", osId); }, [osId]);
   useEffect(() => { localStorage.setItem("engeprice_activity", activity); }, [activity]);
   
-  const getInitialTimeStr = () => {
-    const d = new Date();
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const getInitialStartStr = () => roundToNearest15Slot(new Date(), false);
+  const getInitialEndStr = () => {
+    const startSlot = getInitialStartStr();
+    const idx = TIME_SLOTS_START_15.indexOf(startSlot);
+    return TIME_SLOTS_END_15[idx >= 0 ? idx : 0];
   };
-  
-  const [startTime, setStartTime] = useState(getInitialTimeStr);
-  const [endTime, setEndTime] = useState(getInitialTimeStr);
+
+  const [startTime, setStartTime] = useState(getInitialStartStr);
+  const [endTime, setEndTime] = useState(getInitialEndStr);
+  const [isPiPOpen, setIsPiPOpen] = useState(false);
 
   const notesValid = notes.trim().length > 0;
 
-  const getTimestampFromTimeFields = (timeStr: string, dateSourceStr: string, isEndTime: boolean = false, startMs?: number) => {
-    const [hours, minutes] = timeStr.split(":").map(Number);
-    const [year, month, day] = dateSourceStr.split("-").map(Number);
-    
-    // Cria a data base
-    const date = new Date(year, month - 1, day, hours, minutes, 0, 0);
-    const ms = date.getTime();
-
-    // Se for o horário final, e ele for menor ou igual ao inicial (ou 00:00), joga pro dia seguinte!
-    if (isEndTime && startMs && ms <= startMs) {
-      date.setDate(date.getDate() + 1);
-      return date.getTime();
-    }
-    
-    return ms;
+  // Converte data YYYY-MM-DD + slot HH:MM (incluindo "24:00") em timestamp local.
+  const getTimestampFromTimeFields = (timeStr: string, dateSourceStr: string) => {
+    return buildDateAndSlotTimestamp(dateSourceStr, timeStr);
   };
 
   useEffect(() => {
@@ -831,11 +831,11 @@ function TimesheetPage() {
                  os: osFormatada,
                  atividade: t.activity,
                  inicio: s.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-                 fim: e.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+                 fim: formatEndTimeBR(s.getTime(), e.getTime()),
                  horas: duracaoHoras,
                  obs: t.notes || ''
               });
-              addedRow.getCell('horas').numFmt = '0.0';
+              addedRow.getCell('horas').numFmt = '0.00';
            }
         }
       });
@@ -937,7 +937,7 @@ function TimesheetPage() {
        if (budgetMs > 0 && ((usedMs - oldDur) + newDur > budgetMs)) {
            const remaining = Math.max(0, budgetMs - (usedMs - oldDur));
            const rotuloTrava = isTargetComOs ? "na Demanda (OS)" : "no contrato";
-           return toast.error(`⚠️ Saldo insuficiente ${rotuloTrava}! Restam apenas ${(remaining / 3600000).toFixed(1)}h livres no ciclo para edição.`);
+           return toast.error(`⚠️ Saldo insuficiente ${rotuloTrava}! Restam apenas ${(remaining / 3600000).toFixed(2).replace('.', ',')}h livres no ciclo para edição.`);
        }
     }
 
@@ -976,10 +976,10 @@ function TimesheetPage() {
     if (!notesValid) return toast.error("A observação é obrigatória para registrar as horas.");
 
     const startMs = getTimestampFromTimeFields(startTime, dateStr);
-    const endMs = getTimestampFromTimeFields(endTime, dateStr, false); // <-- Alterado: isEndTime=false (não joga dia seguinte automático)
+    const endMs = getTimestampFromTimeFields(endTime, dateStr);
 
     if (endMs <= startMs) {
-      return toast.error("A hora de fim deve ser posterior à hora de início (Não é permitido cruzar a meia-noite).");
+      return toast.error("A hora de fim deve ser posterior à hora de início (use 24:00 para encerrar à meia-noite).");
     }
 
     const activeCb = getContractCycleBounds(contractId);
@@ -1018,7 +1018,7 @@ function TimesheetPage() {
       if (contractBudgetMs > 0 && ((contractUsedMs - oldDurationMs) + durationMs > contractBudgetMs)) {
         const remaining = Math.max(0, contractBudgetMs - (contractUsedMs - oldDurationMs));
         const rotuloTrava = isComOs ? "na Demanda (OS)" : "no contrato";
-        return toast.error(`⚠️ Saldo insuficiente ${rotuloTrava}! Restam apenas ${(remaining / 3600000).toFixed(1)}h livres.`);
+        return toast.error(`⚠️ Saldo insuficiente ${rotuloTrava}! Restam apenas ${formatHoursBR(remaining / 3600000)} livres.`);
       }
     }
 
@@ -1038,7 +1038,9 @@ function TimesheetPage() {
     setEntries((p) => [newEntry, ...p]);
     toast.success("Apontamento lançado com sucesso!");
     setNotes("");
-    setStartTime(endTime);
+    if (endTime !== "24:00") {
+      setStartTime(endTime);
+    }
 
     if (user) {
       const payload: any = {
@@ -1177,6 +1179,19 @@ function TimesheetPage() {
           )}
 
           <div className="flex items-center gap-3 z-10 relative">
+            {/* --- BOTÃO JANELA FLUTUANTE (MINI-JANELA PiP) --- */}
+            <Button
+              type="button"
+              variant={isPiPOpen ? "default" : "outline"}
+              size="sm"
+              onClick={() => setIsPiPOpen((prev) => !prev)}
+              title="Abrir janela flutuante compacta (sempre visível sobre outras janelas)"
+              className="h-10 rounded-full shadow-sm px-3 gap-1.5 text-xs font-semibold hidden sm:inline-flex"
+            >
+              <PictureInPicture2 className="h-4 w-4" />
+              <span className="hidden md:inline">Janela Flutuante</span>
+            </Button>
+
             {/* --- NOVO: BOTÃO ATUALIZAR APP (CACHE BUSTER) --- */}
             <Button 
               size="icon" 
@@ -1239,9 +1254,9 @@ function TimesheetPage() {
                 />
                 
                 <div className="space-y-4 pt-2 border-t">
-                  <div className="space-y-2">
+                  <div className="space-y-2 flex flex-col items-center text-center">
                     <Label className="text-xs uppercase tracking-wider text-muted-foreground">Quando foi realizado?</Label>
-                    <RadioGroup value={daySelection} onValueChange={(v) => setDaySelection(v as "hoje" | "ontem")} className="flex gap-6">
+                    <RadioGroup value={daySelection} onValueChange={(v) => setDaySelection(v as "hoje" | "ontem")} className="flex items-center justify-center gap-6">
                       <div className="flex items-center space-x-2 cursor-pointer">
                         <RadioGroupItem value="hoje" id="day-hoje" />
                         <Label htmlFor="day-hoje" className="cursor-pointer font-medium text-sm">Hoje</Label>
@@ -1254,14 +1269,28 @@ function TimesheetPage() {
                     <p className="text-[10px] text-muted-foreground italic mt-1">Lançamentos de hoje ou ontem são liberados. Para dias anteriores, acesse o painel.</p>
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="space-y-1.5">
+                  <div className="grid gap-4 md:grid-cols-2 max-w-md mx-auto">
+                    <div className="space-y-1.5 flex flex-col items-center text-center">
                       <Label>Horário de Início</Label>
-                      <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+                      <Select value={startTime} onValueChange={setStartTime}>
+                        <SelectTrigger className="font-mono justify-center gap-2"><SelectValue /></SelectTrigger>
+                        <SelectContent className="max-h-56 scrollbar-thin">
+                          {TIME_SLOTS_START_15.map((slot) => (
+                            <SelectItem key={slot} value={slot} className="font-mono justify-center">{slot}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 flex flex-col items-center text-center">
                       <Label>Horário de Fim</Label>
-                      <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+                      <Select value={endTime} onValueChange={setEndTime}>
+                        <SelectTrigger className="font-mono justify-center gap-2"><SelectValue /></SelectTrigger>
+                        <SelectContent className="max-h-56 scrollbar-thin">
+                          {TIME_SLOTS_END_15.map((slot) => (
+                            <SelectItem key={slot} value={slot} className="font-mono justify-center">{slot}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
                 </div>
@@ -1456,7 +1485,7 @@ function TimesheetPage() {
                               ))}
                             </Pie>
                             <RechartsTooltip 
-                                formatter={(v: number) => [`${v.toFixed(1)}h`, '']} 
+                                formatter={(v: number) => [`${v.toFixed(2).replace('.', ',')}h`, '']} 
                                 contentStyle={{ borderRadius: '8px', fontSize: '12px' }} 
                                 wrapperStyle={{ zIndex: 100 }} 
                             />
@@ -1478,7 +1507,7 @@ function TimesheetPage() {
                              <div className="flex justify-between items-center border-b pb-2">
                                <span className="text-xs font-semibold text-muted-foreground">Total Previsto no Ciclo</span>
                                <span className="font-mono font-bold">
-                                 {totalOrcadoMes.total.toFixed(1)}h
+                                 {totalOrcadoMes.total.toFixed(2).replace('.', ',')}h
                                </span>
                              </div>
                              <div className="flex justify-between items-center border-b pb-2">
@@ -1486,7 +1515,7 @@ function TimesheetPage() {
                                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span> Já Entregue
                                </span>
                                <div className="text-right">
-                                 <span className="font-mono font-bold text-blue-600">{horasTrabalhadasMesAtual.toFixed(1)}h</span>
+                                 <span className="font-mono font-bold text-blue-600">{horasTrabalhadasMesAtual.toFixed(2).replace('.', ',')}h</span>
                                  {totalOrcadoMes.total > 0 && (
                                     <span className="text-[10px] text-blue-600/70 ml-1 font-bold">({percentualGasto.toFixed(1)}%)</span>
                                  )}
@@ -1497,7 +1526,7 @@ function TimesheetPage() {
                                  <span className="w-2.5 h-2.5 rounded-full bg-slate-200"></span> Saldo a Entregar
                                </span>
                                <span className="font-mono font-bold">
-                                 {saldoHorasMes.toFixed(1)}h
+                                 {saldoHorasMes.toFixed(2).replace('.', ',')}h
                                </span>
                              </div>
                            </>
@@ -1505,7 +1534,7 @@ function TimesheetPage() {
                            <div className="flex flex-col justify-center h-full space-y-2 pb-2">
                              <span className="text-xs font-semibold text-muted-foreground">Total Trabalhado no Período</span>
                              <span className="font-mono font-black text-3xl text-blue-600">
-                                {horasTrabalhadasMesAtual.toFixed(1)}h
+                                {horasTrabalhadasMesAtual.toFixed(2).replace('.', ',')}h
                              </span>
                              <p className="text-[10px] text-muted-foreground mt-2 border-t pt-2 border-dashed">Saldos orçamentários (Previsto x Restante) não são aplicáveis na visão por intervalo de dias flexível.</p>
                            </div>
@@ -1639,13 +1668,13 @@ function TimesheetPage() {
                                           <td className="py-2.5 font-medium">{ativ.nome}</td>
                                           {panelModoData === 'ciclo' && (
                                             <td className="py-2.5 text-right text-muted-foreground font-mono">
-                                              {ativ.isSuportes && ativ.orcado === 0 ? <span className="flex items-center justify-end text-amber-600"><Wrench className="w-3 h-3"/></span> : `${ativ.orcado.toFixed(1)}h`}
+                                              {ativ.isSuportes && ativ.orcado === 0 ? <span className="flex items-center justify-end text-amber-600"><Wrench className="w-3 h-3"/></span> : `${ativ.orcado.toFixed(2).replace('.', ',')}h`}
                                             </td>
                                           )}
-                                          <td className="py-2.5 text-right text-primary font-bold font-mono">{ativ.gasto.toFixed(1)}h</td>
+                                          <td className="py-2.5 text-right text-primary font-bold font-mono">{ativ.gasto.toFixed(2).replace('.', ',')}h</td>
                                           {panelModoData === 'ciclo' && (
                                             <td className={`py-2.5 text-right font-bold font-mono ${ativ.saldo < 0 && !ativ.isSuportes ? 'text-red-500' : 'text-green-600'}`}>
-                                              {ativ.isSuportes && ativ.saldo === 0 ? <span className="flex items-center justify-end text-amber-600"><Wrench className="w-3 h-3"/></span> : `${ativ.saldo.toFixed(1)}h`}
+                                              {ativ.isSuportes && ativ.saldo === 0 ? <span className="flex items-center justify-end text-amber-600"><Wrench className="w-3 h-3"/></span> : `${ativ.saldo.toFixed(2).replace('.', ',')}h`}
                                             </td>
                                           )}
                                         </tr>
@@ -1668,7 +1697,7 @@ function TimesheetPage() {
                           <p className="text-[10px] uppercase font-bold text-muted-foreground">Horas Entregues no Ciclo</p>
                           <p className="text-sm font-bold text-primary">Contratos por Hora e Dinâmicos</p>
                         </div>
-                        <p className="text-2xl font-mono font-black text-primary">{resumoPorTipo.horas.toFixed(1)}h</p>
+                        <p className="text-2xl font-mono font-black text-primary">{resumoPorTipo.horas.toFixed(2).replace('.', ',')}h</p>
                       </CardContent>
                     </Card>
                   </div>
@@ -1732,11 +1761,25 @@ function TimesheetPage() {
                               <div className="grid gap-4 md:grid-cols-2 pt-4 border-t">
                                 <div className="space-y-1.5">
                                   <Label>Horário de Início</Label>
-                                  <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+                                  <Select value={startTime} onValueChange={setStartTime}>
+                                    <SelectTrigger className="font-mono"><SelectValue /></SelectTrigger>
+                                    <SelectContent className="max-h-56 scrollbar-thin">
+                                      {TIME_SLOTS_START_15.map((slot) => (
+                                        <SelectItem key={slot} value={slot} className="font-mono">{slot}</SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
                                 </div>
                                 <div className="space-y-1.5">
                                   <Label>Horário de Fim</Label>
-                                  <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+                                  <Select value={endTime} onValueChange={setEndTime}>
+                                    <SelectTrigger className="font-mono"><SelectValue /></SelectTrigger>
+                                    <SelectContent className="max-h-56 scrollbar-thin">
+                                      {TIME_SLOTS_END_15.map((slot) => (
+                                        <SelectItem key={slot} value={slot} className="font-mono">{slot}</SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
                                 </div>
                               </div>
 
@@ -1823,6 +1866,34 @@ function TimesheetPage() {
         )}
         </div>
       </main>
+
+      {/* Mini-janela flutuante ("Modo Bolinha") via Document Picture-in-Picture */}
+      <FloatingTimesheetPiP
+        open={isPiPOpen}
+        onClose={() => setIsPiPOpen(false)}
+        contracts={contractsList}
+        contractId={contractId}
+        onContractChange={setContractId}
+        isComOs={isComOs}
+        availableOs={osList.filter((o) => o.contract_id === contractId)}
+        osId={osId}
+        onOsChange={setOsId}
+        availableActivities={availableActivities}
+        activity={activity}
+        onActivityChange={setActivity}
+        notes={notes}
+        onNotesChange={setNotes}
+        daySelection={daySelection}
+        onDaySelectionChange={setDaySelection}
+        startTime={startTime}
+        onStartTimeChange={setStartTime}
+        endTime={endTime}
+        onEndTimeChange={setEndTime}
+        contractBudgetMs={contractBudgetMs}
+        contractUsedMs={contractUsedMs}
+        isIlimitado={isIlimitado}
+        onSubmit={handleAddEntry}
+      />
     </div>
   );
 }

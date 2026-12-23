@@ -104,15 +104,15 @@ export default function ExportarClientesTab() {
                 )}
               </div>
             </CardHeader>
-            <CardContent className="pt-6 w-full flex-1 min-h-0 overflow-y-auto flex flex-col">
+            <CardContent className="pt-6 w-full flex-1 min-h-0 overflow-hidden flex flex-col">
               {loadingDash ? (
                 <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-amber-600" /></div>
               ) : fatData.consultoresPagamento.length === 0 ? (
                 <div className="text-center text-muted-foreground text-xs py-12">Nenhum registro faturável neste ciclo.</div>
               ) : (
                 <>
-                  <div className={`w-full transition-all duration-300 ${drilldownConsultorId ? 'h-64 shrink-0' : 'flex-1 min-h-100'}`}>
-                    <ResponsiveContainer width="100%" height="100%">
+                  <div className={`w-full transition-all duration-300 shrink-0 ${drilldownConsultorId ? 'h-56' : 'flex-1 min-h-80'}`}>
+                    <ResponsiveContainer width="100%" height={drilldownConsultorId ? 224 : '100%'}>
                       <BarChart
                         data={fatData.consultoresPagamento}
                         margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
@@ -174,7 +174,7 @@ export default function ExportarClientesTab() {
                     const listaConsolidada = Array.from(contratosMap.values()).sort((a, b) => b.totalHoras - a.totalHoras);
 
                     return (
-                      <div className="mt-6 border-t pt-4 animate-in fade-in-50">
+                      <div className="mt-4 border-t pt-4 flex-1 min-h-0 flex flex-col animate-in fade-in-50">
                         <div className="flex justify-between items-center mb-3">
                           <h4 className="font-bold text-sm text-amber-700 dark:text-amber-500 flex items-center gap-2">
                             <Receipt className="w-4 h-4" /> Consolidado Comercial (Cliente): {consNome}
@@ -183,7 +183,7 @@ export default function ExportarClientesTab() {
                             Fechar Detalhamento ✕
                           </Button>
                         </div>
-                        <div className="border rounded-xl overflow-hidden bg-card max-h-60 overflow-y-auto">
+                        <div className="border rounded-xl overflow-hidden bg-card flex-1 min-h-0 w-full overflow-y-auto overflow-x-auto scrollbar-thin">
                           <table className="w-full text-xs text-left">
                             <thead className="bg-muted/40 font-semibold text-muted-foreground sticky top-0">
                               <tr>
@@ -201,7 +201,7 @@ export default function ExportarClientesTab() {
                                 <tr key={idx} className="hover:bg-muted/20">
                                   <td className="p-2.5 font-bold text-amber-700 dark:text-amber-500 font-mono">{item.codigo}</td>
                                   <td className="p-2.5 font-medium text-foreground">{item.nome}</td>
-                                  <td className="p-2.5 text-right font-mono font-bold text-amber-600 dark:text-amber-400">{item.totalHoras.toFixed(1)}h</td>
+                                  <td className="p-2.5 text-right font-mono font-bold text-amber-600 dark:text-amber-400">{item.totalHoras.toFixed(2).replace('.', ',')}h</td>
                                 </tr>
                               ))}
                             </tbody>

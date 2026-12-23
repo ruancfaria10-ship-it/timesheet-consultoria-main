@@ -239,23 +239,23 @@ export default function PainelContratosTab() {
                           {/* BLOCO VIDA ÚTIL */}
                           <div className="bg-background/50 dark:bg-muted/20 p-3 rounded-xl border border-border/40">
                             <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Total Contrato (Base)</span>
-                            <span className="font-bold text-foreground text-base font-mono mt-0.5 block">{tetoReferenciaVida.toFixed(1)}h</span>
+                            <span className="font-bold text-foreground text-base font-mono mt-0.5 block">{tetoReferenciaVida.toFixed(2).replace('.', ',')}h</span>
                           </div>
 
                           <div className="bg-background/50 dark:bg-muted/20 p-3 rounded-xl border border-border/40">
                             <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Total Alocado (Vida)</span>
-                            <span className="font-bold text-blue-600 dark:text-blue-400 text-base font-mono mt-0.5 block">{totalAlocadoVida.toFixed(1)}h</span>
+                            <span className="font-bold text-blue-600 dark:text-blue-400 text-base font-mono mt-0.5 block">{totalAlocadoVida.toFixed(2).replace('.', ',')}h</span>
                           </div>
 
                           <div className="bg-red-500/5 p-3 rounded-xl border border-red-500/15">
                             <span className="text-[10px] text-red-600/80 dark:text-red-400 uppercase block font-semibold">Consumido (Vida Útil)</span>
-                            <span className="font-bold text-red-600 dark:text-red-400 text-base font-mono mt-0.5 block">{gastoVidaUtil.toFixed(1)}h</span>
+                            <span className="font-bold text-red-600 dark:text-red-400 text-base font-mono mt-0.5 block">{gastoVidaUtil.toFixed(2).replace('.', ',')}h</span>
                           </div>
 
                           <div className="bg-green-500/5 p-3 rounded-xl border border-green-500/15">
                             <span className="text-[10px] text-green-700 dark:text-green-400 uppercase block font-semibold">Saldo (Vida Útil)</span>
                             <span className={`font-bold text-base font-mono mt-0.5 block ${saldoVidaUtil < 0 ? 'text-red-500' : 'text-green-600 dark:text-green-400'}`}>
-                              {saldoVidaUtil.toFixed(1)}h
+                              {saldoVidaUtil.toFixed(2).replace('.', ',')}h
                             </span>
                           </div>
 
@@ -264,18 +264,18 @@ export default function PainelContratosTab() {
                             <>
                               <div className="bg-muted/10 p-3 rounded-xl border border-border/30">
                                 <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Orçado no Ciclo</span>
-                                <span className="font-bold text-foreground/90 text-base font-mono mt-0.5 block">{orcadoCiclo.toFixed(1)}h</span>
+                                <span className="font-bold text-foreground/90 text-base font-mono mt-0.5 block">{orcadoCiclo.toFixed(2).replace('.', ',')}h</span>
                               </div>
 
                               <div className="bg-muted/10 p-3 rounded-xl border border-border/30">
                                 <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Consumido no Ciclo</span>
-                                <span className="font-bold text-blue-600 dark:text-blue-400 text-base font-mono mt-0.5 block">{gastoCiclo.toFixed(1)}h</span>
+                                <span className="font-bold text-blue-600 dark:text-blue-400 text-base font-mono mt-0.5 block">{gastoCiclo.toFixed(2).replace('.', ',')}h</span>
                               </div>
 
                               <div className="bg-muted/10 p-3 rounded-xl border border-border/30">
                                 <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Saldo no Ciclo (Mês)</span>
                                 <span className={`font-bold text-base font-mono mt-0.5 block ${saldoCiclo < 0 ? 'text-red-500' : 'text-blue-600 dark:text-blue-400'}`}>
-                                  {saldoCiclo.toFixed(1)}h
+                                  {saldoCiclo.toFixed(2).replace('.', ',')}h
                                 </span>
                               </div>
 
@@ -289,7 +289,7 @@ export default function PainelContratosTab() {
                               <div className="col-span-2 bg-muted/10 p-3 rounded-xl border border-border/30 flex flex-col justify-center">
                                 <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Consumido no Intervalo</span>
                                 <span className="font-bold text-blue-600 dark:text-blue-400 text-xl font-mono mt-0.5 block">
-                                  {gastoCiclo.toFixed(1)}h
+                                  {gastoCiclo.toFixed(2).replace('.', ',')}h
                                 </span>
                               </div>
                               <div className="col-span-2 bg-muted/10 p-3 rounded-xl border border-border/30 flex flex-col justify-center opacity-50">
@@ -306,9 +306,9 @@ export default function PainelContratosTab() {
                   })()}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center w-full">
                     <div className="space-y-4 w-full">
-                      <div className="border p-4 rounded-xl bg-muted/10"><p className="text-[10px] font-bold text-muted-foreground uppercase">Budget Total Alocado</p><p className="text-3xl font-bold font-mono mt-0.5">{dashData.orcadoGlobal.toFixed(1)}h</p></div>
-                      <div className="border p-4 rounded-xl bg-red-500/5 border-red-500/10"><p className="text-[10px] font-bold text-red-600 uppercase">Horas Consumidas</p><p className="text-3xl font-bold font-mono text-red-600 mt-0.5">{dashData.gastoGlobal.toFixed(1)}h</p></div>
-                      <div className={`border p-4 rounded-xl ${dashData.saldoGlobal < 0 ? 'bg-red-500/10 border-red-500/20 text-red-600' : 'bg-green-500/5 border-green-500/10 text-green-600'}`}><p className="text-[10px] font-bold uppercase">Saldo em Conta</p><p className="text-3xl font-bold font-mono mt-0.5">{dashData.saldoGlobal.toFixed(1)}h</p></div>
+                      <div className="border p-4 rounded-xl bg-muted/10"><p className="text-[10px] font-bold text-muted-foreground uppercase">Budget Total Alocado</p><p className="text-3xl font-bold font-mono mt-0.5">{dashData.orcadoGlobal.toFixed(2).replace('.', ',')}h</p></div>
+                      <div className="border p-4 rounded-xl bg-red-500/5 border-red-500/10"><p className="text-[10px] font-bold text-red-600 uppercase">Horas Consumidas</p><p className="text-3xl font-bold font-mono text-red-600 mt-0.5">{dashData.gastoGlobal.toFixed(2).replace('.', ',')}h</p></div>
+                      <div className={`border p-4 rounded-xl ${dashData.saldoGlobal < 0 ? 'bg-red-500/10 border-red-500/20 text-red-600' : 'bg-green-500/5 border-green-500/10 text-green-600'}`}><p className="text-[10px] font-bold uppercase">Saldo em Conta</p><p className="text-3xl font-bold font-mono mt-0.5">{dashData.saldoGlobal.toFixed(2).replace('.', ',')}h</p></div>
                     </div>
                     <div className="h-80 w-full flex flex-col items-center justify-center relative">
                       <ResponsiveContainer width="100%" height="100%">
@@ -321,7 +321,7 @@ export default function PainelContratosTab() {
                               return <Cell key={`cell-${index}`} fill={color} />;
                             })}
                           </Pie>
-                          <RechartsTooltip wrapperStyle={{zIndex: 100}} formatter={(v: number) => [`${v.toFixed(1)}h`, '']} />
+                          <RechartsTooltip wrapperStyle={{zIndex: 100}} formatter={(v: number) => [`${v.toFixed(2).replace('.', ',')}h`, '']} />
                         </PieChart>
                       </ResponsiveContainer>
                       <div className="absolute text-center pointer-events-none z-0">
@@ -589,21 +589,21 @@ export default function PainelContratosTab() {
                                             <td className="px-4 py-3 font-semibold font-sans text-foreground">{c.nome}</td>
                                             
                                             {/* VIDA ÚTIL COMPLETAMENTE LIMPA */}
-                                            <td className="px-3 py-3 text-right text-foreground/80">{tetoRefVidaCons > 0 ? `${tetoRefVidaCons.toFixed(1)}h` : "0.0h"}</td>
-                                            <td className="px-3 py-3 text-right text-red-600 font-bold">{uGastoVida.toFixed(1)}h</td>
+                                            <td className="px-3 py-3 text-right text-foreground/80">{tetoRefVidaCons > 0 ? `${tetoRefVidaCons.toFixed(2).replace('.', ',')}h` : "0.0h"}</td>
+                                            <td className="px-3 py-3 text-right text-red-600 font-bold">{uGastoVida.toFixed(2).replace('.', ',')}h</td>
                                             <td className={`px-3 py-3 text-right font-bold ${uSaldoVida < 0 ? 'text-red-500' : 'text-green-600'}`}>
-                                              {`${uSaldoVida.toFixed(1)}h`}
+                                              {`${uSaldoVida.toFixed(2).replace('.', ',')}h`}
                                             </td>
                                             <td className="px-3 py-3 text-right font-black text-primary">{`${uPercVida}%`}</td>
 
                                             {/* CICLO SELECIONADO */}
                                             {modoDataFiltro === 'ciclo' && (
-                                              <td className="px-3 py-3 text-right text-muted-foreground bg-muted/10">{isFechado ? `${uOrcadoCiclo.toFixed(1)}%` : `${uOrcadoCiclo.toFixed(1)}h`}</td>
+                                              <td className="px-3 py-3 text-right text-muted-foreground bg-muted/10">{isFechado ? `${uOrcadoCiclo.toFixed(1)}%` : `${uOrcadoCiclo.toFixed(2).replace('.', ',')}h`}</td>
                                             )}
-                                            <td className={`px-3 py-3 text-right font-bold bg-muted/10 ${isFechado ? 'text-primary' : 'text-red-500'}`}>{isFechado ? `${uGastoCiclo.toFixed(1)}%` : `${uGastoCiclo.toFixed(1)}h`}</td>
+                                            <td className={`px-3 py-3 text-right font-bold bg-muted/10 ${isFechado ? 'text-primary' : 'text-red-500'}`}>{isFechado ? `${uGastoCiclo.toFixed(1)}%` : `${uGastoCiclo.toFixed(2).replace('.', ',')}h`}</td>
                                             {modoDataFiltro === 'ciclo' && (
                                               <td className={`px-4 py-3 text-right font-bold bg-muted/10 ${isFechado ? (100 - uOrcadoCiclo - uGastoCiclo < 0 ? 'text-red-500' : 'text-blue-600') : (uOrcadoCiclo - uGastoCiclo < 0 ? 'text-red-500' : 'text-blue-600')}`}>
-                                                {isFechado ? `${(100 - uOrcadoCiclo - uGastoCiclo).toFixed(1)}%` : `${(uOrcadoCiclo - uGastoCiclo).toFixed(1)}h`}
+                                                {isFechado ? `${(100 - uOrcadoCiclo - uGastoCiclo).toFixed(1)}%` : `${(uOrcadoCiclo - uGastoCiclo).toFixed(2).replace('.', ',')}h`}
                                               </td>
                                             )}
                                           </tr>
@@ -713,13 +713,13 @@ export default function PainelContratosTab() {
                                                    {item.isFechado ? 'Medição de Avanço (%)' : item.atividade}
                                                 </td>
                                                 <td className="px-4 py-2 text-right font-mono text-muted-foreground">
-                                                   {item.isFechado ? `${item.orcado.toFixed(1)}%` : `${item.orcado.toFixed(1)}h`}
+                                                   {item.isFechado ? `${item.orcado.toFixed(1)}%` : `${item.orcado.toFixed(2).replace('.', ',')}h`}
                                                 </td>
                                                 <td className={`px-4 py-2 text-right font-mono font-bold ${item.isFechado ? 'text-primary' : 'text-red-500'}`}>
-                                                   {item.isFechado ? `${item.gasto.toFixed(1)}%` : `${item.gasto.toFixed(1)}h`}
+                                                   {item.isFechado ? `${item.gasto.toFixed(1)}%` : `${item.gasto.toFixed(2).replace('.', ',')}h`}
                                                 </td>
                                                 <td className={`px-4 py-2 text-right font-mono font-bold ${item.isFechado ? (100 - item.orcado - item.gasto < 0 ? 'text-red-500' : 'text-blue-600') : (item.orcado - item.gasto < 0 ? 'text-red-500' : 'text-blue-600')}`}>
-                                                   {item.isFechado ? `${(100 - item.orcado - item.gasto).toFixed(1)}%` : `${(item.orcado - item.gasto).toFixed(1)}h`}
+                                                   {item.isFechado ? `${(100 - item.orcado - item.gasto).toFixed(1)}%` : `${(item.orcado - item.gasto).toFixed(2).replace('.', ',')}h`}
                                                 </td>
                                              </tr>
                                           ))}

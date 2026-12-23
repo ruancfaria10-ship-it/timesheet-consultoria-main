@@ -1,7 +1,14 @@
 import { useState, useMemo } from "react";
 import type { TimeEntry as BaseTimeEntry } from "@/lib/timesheet-types";
 type TimeEntry = BaseTimeEntry & { os_id?: string, contractName?: string, activity?: string, contractId?: string };
-import { formatDuration } from "@/lib/format";
+import {
+  TIME_SLOTS_END_15,
+  TIME_SLOTS_START_15,
+  buildDateAndSlotTimestamp,
+  extractTimeSlotFromDates,
+  formatHoursBR,
+  formatTimeRangeBR,
+} from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -31,16 +38,8 @@ export function RetroHistoryList({
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   };
 
-  const getTimestampFromFields = (timeStr: string, dateStr: string, isEndTime: boolean = false, startMs?: number): number => {
-    const [hours, minutes] = timeStr.split(":").map(Number);
-    const [y, m, d] = dateStr.split("-").map(Number);
-    const date = new Date(y, m - 1, d, hours, minutes, 0, 0);
-    const ms = date.getTime();
-    if (isEndTime && startMs && ms <= startMs) {
-       date.setDate(date.getDate() + 1);
-       return date.getTime();
-    }
-    return ms;
+  const getTimestampFromFields = (timeStr: string, dateStr: string): number => {
+    return buildDateAndSlotTimestamp(dateStr, timeStr);
   };
 
   const openEdit = (e: TimeEntry) => {
@@ -48,8 +47,9 @@ export function RetroHistoryList({
     setEditContractId(e.contractId || "");
     setEditOsId(e.os_id || "");
     setEditActivity(e.activity || "");
-    setEditStart(formatTimeToHHMM(e.start));
-    setEditEnd(formatTimeToHHMM(e.end ?? Date.now()));
+    const slots = extractTimeSlotFromDates(new Date(e.start), new Date(e.end ?? Date.now()));
+    setEditStart(slots.startSlot);
+    setEditEnd(slots.endSlot);
     setEditNotes(e.notes || "");
   };
 
@@ -142,10 +142,10 @@ export function RetroHistoryList({
             })()}
             <span className="text-xs text-muted-foreground mt-0.5">{e.activity}</span>
           </div>
-          <div className="text-xs text-muted-foreground mt-1">{formatTimeToHHMM(e.start)} — {e.end ? formatTimeToHHMM(e.end) : "agora"}</div>
+          <div className="text-xs text-muted-foreground mt-1">{e.end ? formatTimeRangeBR(e.start, e.end) : `${formatTimeToHHMM(e.start)} — agora`}</div>
           {e.notes && <div className="text-[11px] text-muted-foreground mt-1 italic bg-muted/40 p-1.5 rounded border border-muted/50 wrap-break-word whitespace-pre-wrap">“{e.notes}”</div>}
         </div>
-        <div className="font-mono text-sm tabular-nums mr-2 shrink-0">{formatDuration(dur)}</div>
+        <div className="font-mono text-sm tabular-nums mr-2 shrink-0">{formatHoursBR(dur / 3600000)}</div>
         <div className="flex items-center gap-1 shrink-0">
           <Button size="icon" variant="ghost" onClick={() => openEdit(e)} aria-label="Editar" className="h-9 w-9 text-primary hover:bg-primary/10"><Pencil className="h-4 w-4" /></Button>
           <Button size="icon" variant="ghost" onClick={() => { if (confirm("Tem certeza que deseja deletar este apontamento?")) onDelete(e.id); }} aria-label="Deletar" className="h-9 w-9 text-destructive hover:bg-destructive/10"><Trash2 className="h-4 w-4" /></Button>
@@ -176,7 +176,36 @@ export function RetroHistoryList({
             
             <div className="space-y-1.5 pt-2"><Label className="text-xs uppercase tracking-wider text-muted-foreground">Data do Apontamento</Label><Input type="date" value={panelDate} disabled className="bg-muted/50 h-9 mt-1 opacity-80" /></div>
             
-            <div className="grid gap-4 md:grid-cols-2"><div className="space-y-1.5"><Label>Início</Label><Input type="time" value={editStart} onChange={(e) => setEditStart(e.target.value)} /></div><div className="space-y-1.5"><Label>Fim</Label><Input type="time" value={editEnd} onChange={(e) => setEditEnd(e.target.value)} /></div></div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Início <span className="text-[10px] text-muted-foreground font-normal">(15 min)</span></Label>
+                <Select value={editStart} onValueChange={setEditStart}>
+                  <SelectTrigger className="font-mono"><SelectValue /></SelectTrigger>
+                  <SelectContent className="z-9999 max-h-60">
+                    {!TIME_SLOTS_START_15.includes(editStart) && editStart && (
+                      <SelectItem value={editStart} className="font-mono">{editStart}</SelectItem>
+                    )}
+                    {TIME_SLOTS_START_15.map((slot) => (
+                      <SelectItem key={slot} value={slot} className="font-mono">{slot}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Fim <span className="text-[10px] text-muted-foreground font-normal">(até 24:00)</span></Label>
+                <Select value={editEnd} onValueChange={setEditEnd}>
+                  <SelectTrigger className="font-mono"><SelectValue /></SelectTrigger>
+                  <SelectContent className="z-9999 max-h-60">
+                    {!TIME_SLOTS_END_15.includes(editEnd) && editEnd && (
+                      <SelectItem value={editEnd} className="font-mono">{editEnd}</SelectItem>
+                    )}
+                    {TIME_SLOTS_END_15.map((slot) => (
+                      <SelectItem key={slot} value={slot} className="font-mono">{slot}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
             <div className="space-y-1.5"><Label>Observações</Label><Textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} rows={2} placeholder="Descreva a atividade..." /></div>
           </div>
           <DialogFooter>
@@ -200,7 +229,11 @@ export function RetroHistoryList({
 
                 // Lógica de tempo original (Corujão bloqueado/tratado pela sua função)
                 const finalStart = getTimestampFromFields(editStart, panelDate);
-                const finalEnd = getTimestampFromFields(editEnd, panelDate, true, finalStart);
+                const finalEnd = getTimestampFromFields(editEnd, panelDate);
+                if (finalEnd <= finalStart) {
+                   alert("O horário de saída deve ser maior que o horário de entrada (use 24:00 para encerrar à meia-noite).");
+                   return;
+                }
                 
                 onEdit(editing.id, finalStart, finalEnd, editNotes, editContractId, isComOs ? editOsId : null, editActivity);
                 setEditing(null);

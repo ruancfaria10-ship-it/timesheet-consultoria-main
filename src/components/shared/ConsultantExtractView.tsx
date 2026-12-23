@@ -11,6 +11,7 @@ import React from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Download, History, Pencil, Trash2 } from 'lucide-react'
+import { formatHoursBR, formatTimeRangeBR } from '@/lib/format'
 
 /** Linha normalizada de um apontamento exibida no Extrato. */
 export type ExtractRow = {
@@ -65,7 +66,7 @@ export function ConsultantExtractView({
             </CardTitle>
             <CardDescription>
               Relação detalhada de todos os apontamentos deste ciclo/intervalo ({rows.length}{' '}
-              registros totalizando {totalHoras.toFixed(1)}h).
+              registros totalizando {formatHoursBR(totalHoras)}).
             </CardDescription>
           </div>
           {onExportExcel && (
@@ -140,11 +141,10 @@ export function ConsultantExtractView({
                         {e.notes || '-'}
                       </td>
                       <td className="px-4 py-3.5 text-right text-muted-foreground font-mono whitespace-nowrap">
-                        {s.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} -{' '}
-                        {end.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                        {formatTimeRangeBR(s.getTime(), end.getTime())}
                       </td>
                       <td className="px-4 py-3.5 text-right font-bold text-foreground font-mono whitespace-nowrap">
-                        {dur.toFixed(1)}h
+                        {formatHoursBR(dur)}
                       </td>
                       {canEdit && (
                         <td className="px-4 py-3.5 text-right whitespace-nowrap">

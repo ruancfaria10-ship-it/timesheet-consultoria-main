@@ -1,7 +1,15 @@
 import { useState, useMemo } from "react";
 import type { TimeEntry as BaseTimeEntry } from "@/lib/timesheet-types";
 type TimeEntry = BaseTimeEntry & { os_id?: string, contractName?: string, activity?: string, contractId?: string };
-import { formatDuration } from "@/lib/format";
+import {
+  TIME_SLOTS_END_15,
+  TIME_SLOTS_START_15,
+  buildDateAndSlotTimestamp,
+  formatEndTimeBR,
+  formatHoursBR,
+  formatTimeRangeBR,
+  extractTimeSlotFromDates,
+} from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -51,11 +59,10 @@ export function HistoryList({
   };
 
   const getTimestampFromFields = (timeStr: string, day: "hoje" | "ontem"): number => {
-    const [hours, minutes] = timeStr.split(":").map(Number);
-    const date = new Date();
-    if (day === "ontem") { date.setDate(date.getDate() - 1); }
-    date.setHours(hours, minutes, 0, 0);
-    return date.getTime();
+    const d = new Date();
+    if (day === "ontem") d.setDate(d.getDate() - 1);
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return buildDateAndSlotTimestamp(dateStr, timeStr);
   };
 
   const openEdit = (e: TimeEntry) => {
@@ -64,8 +71,9 @@ export function HistoryList({
     setEditOsId(e.os_id || "");
     setEditActivity(e.activity);
     setEditDay(determineDayOption(e.start));
-    setEditStart(formatTimeToHHMM(e.start));
-    setEditEnd(formatTimeToHHMM(e.end ?? Date.now()));
+    const slots = extractTimeSlotFromDates(new Date(e.start), new Date(e.end ?? Date.now()));
+    setEditStart(slots.startSlot);
+    setEditEnd(slots.endSlot);
     setEditNotes(e.notes || "");
   };
 
@@ -175,11 +183,11 @@ export function HistoryList({
             <span className="text-xs text-muted-foreground mt-0.5">{e.activity}</span>
           </div>
           <div className="text-xs text-muted-foreground mt-1">
-            {formatTimeToHHMM(e.start)} — {e.end ? formatTimeToHHMM(e.end) : "agora"}
+            {e.end ? formatTimeRangeBR(e.start, e.end) : `${formatTimeToHHMM(e.start)} — agora`}
           </div>
           {e.notes && <div className="text-xs text-muted-foreground mt-1 italic truncate">“{e.notes}”</div>}
         </div>
-        <div className="font-mono text-sm tabular-nums mr-2">{formatDuration(dur)}</div>
+        <div className="font-mono text-sm tabular-nums mr-2">{formatHoursBR(dur / 3600000)}</div>
         <div className="flex items-center gap-1">
           <Button size="icon" variant="ghost" onClick={() => openEdit(e)} aria-label="Editar" className="h-9 w-9"><Pencil className="h-4 w-4" /></Button>
           <Button size="icon" variant="ghost" onClick={() => { if (confirm("Tem certeza que deseja deletar este apontamento?")) onDelete(e.id); }} aria-label="Deletar" className="h-9 w-9 text-destructive hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
@@ -261,8 +269,34 @@ export function HistoryList({
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-1.5"><Label>Início</Label><Input type="time" value={editStart} onChange={(e) => setEditStart(e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Fim</Label><Input type="time" value={editEnd} onChange={(e) => setEditEnd(e.target.value)} /></div>
+              <div className="space-y-1.5">
+                <Label>Início <span className="text-[10px] text-muted-foreground font-normal">(15 min)</span></Label>
+                <Select value={editStart} onValueChange={setEditStart}>
+                  <SelectTrigger className="font-mono"><SelectValue /></SelectTrigger>
+                  <SelectContent className="z-9999 max-h-60">
+                    {!TIME_SLOTS_START_15.includes(editStart) && editStart && (
+                      <SelectItem value={editStart} className="font-mono">{editStart}</SelectItem>
+                    )}
+                    {TIME_SLOTS_START_15.map((slot) => (
+                      <SelectItem key={slot} value={slot} className="font-mono">{slot}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Fim <span className="text-[10px] text-muted-foreground font-normal">(até 24:00)</span></Label>
+                <Select value={editEnd} onValueChange={setEditEnd}>
+                  <SelectTrigger className="font-mono"><SelectValue /></SelectTrigger>
+                  <SelectContent className="z-9999 max-h-60">
+                    {!TIME_SLOTS_END_15.includes(editEnd) && editEnd && (
+                      <SelectItem value={editEnd} className="font-mono">{editEnd}</SelectItem>
+                    )}
+                    {TIME_SLOTS_END_15.map((slot) => (
+                      <SelectItem key={slot} value={slot} className="font-mono">{slot}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             <div className="space-y-1.5">

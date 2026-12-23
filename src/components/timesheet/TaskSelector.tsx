@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, formatHoursBR } from "@/lib/format";
 import { Progress } from "@/components/ui/progress";
 import { Briefcase, ChevronRight, CheckCircle2, Clock, Check, ChevronsUpDown, Infinity, Wrench } from "lucide-react";
 
@@ -75,7 +75,7 @@ export function TaskSelector({
   const subPercent = displayBudgetMs > 0 ? Math.min(100, (displayUsedMs / displayBudgetMs) * 100) : 0;
 
   const formatHoursDisplay = (ms: number) => {
-    return (ms / (3600 * 1000)).toFixed(1) + "h";
+    return formatHoursBR(ms / (3600 * 1000));
   };
 
   const availableOs = osList ? osList.filter(os => os.contract_id === contractId) : [];
@@ -84,21 +84,21 @@ export function TaskSelector({
     <div className="space-y-5">
       {/* 🌟 SPRINT 4: Quebra suave para 1 coluna em telas estreitas, 2 colunas em telas amplas */}
       <div className="grid gap-5 grid-cols-1 sm:grid-cols-2">
-        <div className="space-y-2">
+        <div className="space-y-2 min-w-0">
           <Label className="text-xs uppercase tracking-wider text-muted-foreground">Contrato / Cliente</Label>
           <Select value={contractId} onValueChange={onContractChange}>
-            <SelectTrigger className="h-12 border-primary/50">
+            <SelectTrigger className="min-h-12 h-auto py-2 border-primary/50 text-left items-center [&>span]:line-clamp-none [&>span]:whitespace-normal [&>span]:text-left [&>span]:w-full">
               <SelectValue placeholder="Selecione um contrato" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="max-h-72 scrollbar-thin">
               {contracts.length === 0 ? (
                 <SelectItem value="none" disabled>Nenhum contrato alocado</SelectItem>
               ) : (
                 contracts.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    <div className="flex flex-col">
-                      <span className="font-medium">{c.code}</span>
-                      <span className="text-xs text-muted-foreground">{c.name}</span>
+                  <SelectItem key={c.id} value={c.id} className="py-2 text-left">
+                    <div className="flex flex-col items-start text-left w-full gap-0.5">
+                      <span className="font-semibold text-xs leading-tight">{c.code}</span>
+                      <span className="text-[11px] text-muted-foreground leading-tight whitespace-normal break-words">{c.name}</span>
                     </div>
                   </SelectItem>
                 ))
@@ -109,15 +109,15 @@ export function TaskSelector({
 
         {/* CAMPO DE OS SÓ APARECE SE O CONTRATO FOR SOB DEMANDA (TIPO 4) */}
         {isComOS ? (
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             <Label className="text-xs uppercase tracking-wider text-muted-foreground">Ordem de Serviço (OS)</Label>
             <Select value={osId} onValueChange={onOsChange} disabled={availableOs.length === 0}>
-              <SelectTrigger className="h-12 border-amber-500/50">
+              <SelectTrigger className="min-h-12 h-auto py-2 border-amber-500/50 text-left items-center [&>span]:line-clamp-none [&>span]:whitespace-normal [&>span]:text-left [&>span]:text-xs [&>span]:leading-tight">
                 <SelectValue placeholder={availableOs.length === 0 ? "Nenhuma OS cadastrada" : "Selecione a OS"} />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-h-72 scrollbar-thin">
                 {availableOs.map((os) => (
-                  <SelectItem key={os.id} value={os.id}>
+                  <SelectItem key={os.id} value={os.id} className="py-2 whitespace-normal break-words text-xs leading-tight">
                     <span className="font-bold">{os.codigo}</span> {os.descricao ? `- ${os.descricao}` : ''}
                   </SelectItem>
                 ))}
@@ -125,15 +125,15 @@ export function TaskSelector({
             </Select>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             <Label className="text-xs uppercase tracking-wider text-muted-foreground">Disciplina / Escopo</Label>
             <Select value={activity} onValueChange={onActivityChange} disabled={availableActivities.length === 0}>
-              <SelectTrigger className="h-12">
+              <SelectTrigger className="min-h-12 h-auto py-2 text-left items-center [&>span]:line-clamp-none [&>span]:whitespace-normal [&>span]:text-left [&>span]:text-xs [&>span]:leading-tight">
                 <SelectValue placeholder={availableActivities.length === 0 ? "Sem atividades" : "Selecione uma atividade"} />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-h-72 scrollbar-thin">
                 {availableActivities.map((a) => (
-                  <SelectItem key={a} value={a}>{a}</SelectItem>
+                  <SelectItem key={a} value={a} className="py-2 whitespace-normal break-words text-xs leading-tight">{a}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -143,15 +143,15 @@ export function TaskSelector({
 
       {/* SE FOR COM OS, A DISCIPLINA ADQUIRE SEU PRÓPRIO CAMPO LOGO ABAIXO */}
       {isComOS && (
-        <div className="space-y-2">
+        <div className="space-y-2 min-w-0">
           <Label className="text-xs uppercase tracking-wider text-muted-foreground">Disciplina / Escopo</Label>
           <Select value={activity} onValueChange={onActivityChange} disabled={availableActivities.length === 0}>
-            <SelectTrigger className="h-12">
+            <SelectTrigger className="min-h-12 h-auto py-2 text-left items-center [&>span]:line-clamp-none [&>span]:whitespace-normal [&>span]:text-left [&>span]:text-xs [&>span]:leading-tight">
               <SelectValue placeholder={availableActivities.length === 0 ? "Sem atividades" : "Selecione uma atividade"} />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="max-h-72 scrollbar-thin">
               {availableActivities.map((a) => (
-                <SelectItem key={a} value={a}>{a}</SelectItem>
+                <SelectItem key={a} value={a} className="py-2 whitespace-normal break-words text-xs leading-tight">{a}</SelectItem>
               ))}
             </SelectContent>
           </Select>

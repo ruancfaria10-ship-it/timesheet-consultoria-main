@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { MESES_NOME } from '@/lib/date-cycles'
+import { formatHoursBR } from '@/lib/format'
 import { PlusCircle, Trash2, Loader2, Pencil, Check, X, Save, Sun, Moon, Layers, CalendarDays, History, FolderTree, AlertTriangle, Building2, UserCog, Receipt, Briefcase, Clock, Contact2, Users, RefreshCw, PanelLeftClose, PanelLeftOpen, Scissors, TerminalSquare, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { AdminContext } from './AdminContext'
@@ -34,6 +35,7 @@ const RadarAlertasTab = lazy(() => import('./tabs/RadarAlertasTab'))
 export function AdminDashboard() {
   const adminCtx = useAdminState()
   const {
+    adminLogado,
     baseItems,
     loading,
     catalogoDoContrato,
@@ -42,12 +44,16 @@ export function AdminDashboard() {
     contratos,
     gestaoAtividade,
     gestaoAtividadesDisponiveis,
+    gestaoConsultor,
     gestaoContrato,
+    gestaoContratosDisponiveis,
     gestaoData,
     gestaoFim,
     gestaoInicio,
     gestaoNotes,
     gestaoOs,
+    gestaoOsDisponiveis,
+    gestaoSaldos,
     handleAddActivityFromPalette,
     handleInsertFromPalette,
     handlePaletteMouseDown,
@@ -100,15 +106,19 @@ export function AdminDashboard() {
       <aside className={`bg-card border-r flex flex-col shrink-0 h-full transition-all duration-300 ${isAdminSidebarOpen ? 'w-64' : 'w-18'}`}>
         
         {/* CABEÇALHO DO MENU */}
-        <div className="p-4 border-b flex items-center justify-between gap-2 bg-primary/5 shrink-0 h-18">
-          <div className={`flex items-center gap-3 overflow-hidden ${!isAdminSidebarOpen ? 'hidden' : ''}`}>
-             <Building2 className="w-6 h-6 text-primary shrink-0" />
-             <div className="min-w-0">
+        <div className={`p-3 border-b flex items-center bg-primary/5 shrink-0 h-18 ${isAdminSidebarOpen ? 'justify-between gap-2' : 'justify-center'}`}>
+          {isAdminSidebarOpen && (
+            <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
+              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                <Building2 className="w-4 h-4 text-primary" />
+              </div>
+              <div className="min-w-0">
                 <h2 className="font-bold text-sm tracking-tight leading-none truncate">Engeprice</h2>
                 <p className="text-[10px] text-muted-foreground mt-1 truncate">Management ERP</p>
-             </div>
-          </div>
-          <Button variant="ghost" size="icon" className="shrink-0 h-8 w-8 text-muted-foreground hover:bg-primary/10 hover:text-primary mx-auto" onClick={() => setIsAdminSidebarOpen(!isAdminSidebarOpen)}>
+              </div>
+            </div>
+          )}
+          <Button variant="ghost" size="icon" className="shrink-0 h-8 w-8 text-muted-foreground hover:bg-primary/10 hover:text-primary" onClick={() => setIsAdminSidebarOpen(!isAdminSidebarOpen)} title={isAdminSidebarOpen ? 'Recolher menu' : 'Expandir menu'}>
              {isAdminSidebarOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
           </Button>
         </div>
@@ -160,12 +170,22 @@ export function AdminDashboard() {
         </nav>
         
         {/* RODAPÉ DO MENU */}
-        <div className={`p-4 border-t flex items-center bg-muted/40 shrink-0 ${!isAdminSidebarOpen ? 'justify-center flex-col gap-3' : 'justify-between'}`}>
-          <div className={`flex items-center gap-2 p-1.5 px-3 rounded-xl border shrink-0 ${isFinanceiro ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-primary/10 border-primary/20'}`}>
-            <UserCog className={`w-4 h-4 animate-pulse shrink-0 ${isFinanceiro ? 'text-emerald-600' : 'text-primary'}`} />
+        <div className={`p-3 border-t flex items-center bg-muted/40 shrink-0 ${!isAdminSidebarOpen ? 'justify-center flex-col gap-3' : 'justify-between gap-2'}`}>
+          <div className={`flex items-center gap-2 p-1 pr-2.5 rounded-full border shrink-0 min-w-0 ${isFinanceiro ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-primary/10 border-primary/20'}`} title={adminLogado?.nome || (isFinanceiro ? 'Financeiro' : 'Admin')}>
+            {adminLogado?.avatar_url ? (
+              <img
+                src={adminLogado.avatar_url}
+                alt={adminLogado.nome}
+                className="w-7 h-7 rounded-full object-cover border border-background shrink-0"
+              />
+            ) : (
+              <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${isFinanceiro ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' : 'bg-primary/20 text-primary'}`}>
+                {(adminLogado?.nome || (isFinanceiro ? 'FI' : 'AD')).substring(0, 2).toUpperCase()}
+              </div>
+            )}
             {isAdminSidebarOpen && (
-              <span className={`text-[11px] font-black uppercase tracking-wider ${isFinanceiro ? 'text-emerald-700 dark:text-emerald-400' : 'text-primary'}`}>
-                {isFinanceiro ? 'Financeiro' : 'Admin'}
+              <span className={`text-xs font-bold truncate max-w-20 ${isFinanceiro ? 'text-emerald-700 dark:text-emerald-400' : 'text-foreground'}`}>
+                {adminLogado?.nome ? adminLogado.nome.split(' ')[0] : (isFinanceiro ? 'Financeiro' : 'Admin')}
               </span>
             )}
           </div>
@@ -486,49 +506,117 @@ export function AdminDashboard() {
           </AlertDialogContent>
         </AlertDialog>
 
-                  {/* MODAL DE EDIÇÃO RÁPIDA (FOLHA MENSAL) */}
-                  <Dialog open={isModalEdicaoOpen} onOpenChange={setIsModalEdicaoOpen}>
-                    <DialogContent className="max-h-[90vh] overflow-y-auto">
-                      <DialogHeader><DialogTitle>Editar Apontamento</DialogTitle></DialogHeader>
-                      <div className="space-y-4 pt-2 text-xs">
-                        <div className="space-y-1.5">
-                          <Label>Contrato</Label>
-                          <Select value={gestaoContrato} onValueChange={(val) => { setGestaoContrato(val); setGestaoOs(''); setGestaoAtividade(''); }}>
-                            <SelectTrigger className="h-9"><SelectValue placeholder="Selecione..." /></SelectTrigger>
-                            <SelectContent className="z-9999">{contratos.filter(c => c.status_ativo).map(c => <SelectItem key={c.id} value={c.id}>{c.codigo} - {c.nome}</SelectItem>)}</SelectContent>
-                          </Select>
-                        </div>
-                        {contratos.find(c => c.id === gestaoContrato)?.tipo === 'continuado_com_os' && (
-                          <div className="space-y-1.5">
-                            <Label>Ordem de Serviço (OS)</Label>
-                            <Select value={gestaoOs} onValueChange={(val) => { setGestaoOs(val); setGestaoAtividade(''); }}>
-                              <SelectTrigger className="h-9 border-amber-500/30"><SelectValue placeholder="Selecione a OS..." /></SelectTrigger>
-                              <SelectContent className="z-9999">
-                                {osList.filter(o => o.contract_id === gestaoContrato).map(o => (
-                                  <SelectItem key={o.id} value={o.id}>{o.codigo} - {o.descricao}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        )}
-                        <div className="space-y-1.5">
-                          <Label>Disciplina / Escopo</Label>
-                          <Select value={gestaoAtividade} onValueChange={setGestaoAtividade} disabled={!gestaoContrato}>
-                            <SelectTrigger className="h-9"><SelectValue placeholder="Selecione..." /></SelectTrigger>
-                            <SelectContent className="z-9999">{gestaoAtividadesDisponiveis.map((a: string) => <SelectItem key={a} value={a}>{a}</SelectItem>)}</SelectContent>
-                          </Select>
-                        </div>
-                        <div className="grid gap-4 md:grid-cols-2"><div className="space-y-1.5"><Label>Data</Label><Input type="date" value={gestaoData} onChange={e => setGestaoData(e.target.value)} className="h-9" /></div><div className="grid grid-cols-2 gap-2"><div className="space-y-1.5"><Label>Início</Label><Input type="time" value={gestaoInicio} onChange={e => setGestaoInicio(e.target.value)} className="h-9" /></div><div className="space-y-1.5"><Label>Fim</Label><Input type="time" value={gestaoFim} onChange={e => setGestaoFim(e.target.value)} className="h-9" /></div></div></div>
-                        <div className="space-y-1.5"><Label>Observação</Label><Textarea value={gestaoNotes} onChange={e => setGestaoNotes(e.target.value)} rows={3} /></div>
+        {/* MODAL DE EDIÇÃO RÁPIDA (COM TRAVA DE CONTRATOS/OS DO CONSULTOR E SALDO AO VIVO) */}
+        <Dialog open={isModalEdicaoOpen} onOpenChange={setIsModalEdicaoOpen}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                Editar Apontamento
+                {gestaoConsultor && (
+                  <Badge variant="outline" className="text-[10px] font-medium">
+                    {consultores.find((c) => c.id === gestaoConsultor)?.nome || 'Consultor'}
+                  </Badge>
+                )}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 pt-2 text-xs">
+              <div className="space-y-1.5">
+                <Label>Contrato <span className="text-[10px] text-muted-foreground font-normal">(alocados ao consultor)</span></Label>
+                <Select value={gestaoContrato} onValueChange={(val) => { setGestaoContrato(val); setGestaoOs(''); setGestaoAtividade(''); }}>
+                  <SelectTrigger className="h-9"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                  <SelectContent className="z-9999">
+                    {gestaoContratosDisponiveis.map(c => (
+                      <SelectItem key={c.id} value={c.id}>{c.codigo} - {c.nome}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {contratos.find(c => c.id === gestaoContrato)?.tipo === 'continuado_com_os' && (
+                <div className="space-y-1.5">
+                  <Label>Ordem de Serviço (OS) <span className="text-[10px] text-muted-foreground font-normal">(alocadas ao consultor)</span></Label>
+                  <Select value={gestaoOs} onValueChange={(val) => { setGestaoOs(val); setGestaoAtividade(''); }}>
+                    <SelectTrigger className="h-9 border-amber-500/30"><SelectValue placeholder="Selecione a OS..." /></SelectTrigger>
+                    <SelectContent className="z-9999">
+                      {gestaoOsDisponiveis.map(o => (
+                        <SelectItem key={o.id} value={o.id}>{o.codigo} - {o.descricao}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label>Disciplina / Escopo</Label>
+                <Select value={gestaoAtividade} onValueChange={setGestaoAtividade} disabled={!gestaoContrato}>
+                  <SelectTrigger className="h-9"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                  <SelectContent className="z-9999">{gestaoAtividadesDisponiveis.map((a: string) => <SelectItem key={a} value={a}>{a}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+
+              {/* Card de Saldo Disponível ao Vivo para Renato/Diego decidirem com segurança */}
+              {gestaoSaldos && !gestaoSaldos.isSemOs && (
+                <div className={`rounded-xl border p-3 space-y-2 ${gestaoSaldos.saldoGlobal < 0 ? 'bg-red-500/10 border-red-500/30' : 'bg-primary/5 border-primary/20'}`}>
+                  <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-bold text-muted-foreground">
+                    <span>Saldo Disponível no Ciclo (sem este registro)</span>
+                    <span className={gestaoSaldos.saldoGlobal < 0 ? 'text-red-500' : 'text-primary'}>
+                      Livre: {formatHoursBR(gestaoSaldos.saldoGlobal)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center font-mono">
+                    <div className="rounded-lg bg-background/80 p-1.5 border">
+                      <p className="text-[9px] uppercase text-muted-foreground">Orçado</p>
+                      <p className="font-bold text-xs">{formatHoursBR(gestaoSaldos.orcadoGlobal)}</p>
+                    </div>
+                    <div className="rounded-lg bg-background/80 p-1.5 border">
+                      <p className="text-[9px] uppercase text-muted-foreground">Consumido</p>
+                      <p className="font-bold text-xs text-amber-600 dark:text-amber-400">{formatHoursBR(gestaoSaldos.gastoGlobal)}</p>
+                    </div>
+                    <div className="rounded-lg bg-background/80 p-1.5 border">
+                      <p className="text-[9px] uppercase text-muted-foreground">Disciplina</p>
+                      <p className={`font-bold text-xs ${gestaoSaldos.saldo < 0 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                        {formatHoursBR(gestaoSaldos.saldo)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-1.5"><Label>Data</Label><Input type="date" value={gestaoData} onChange={e => setGestaoData(e.target.value)} className="h-9" /></div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1.5"><Label>Início</Label><Input type="time" step={900} value={gestaoInicio} onChange={e => setGestaoInicio(e.target.value)} className="h-9 font-mono" /></div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label>Fim</Label>
+                      <button
+                        type="button"
+                        onClick={() => setGestaoFim(gestaoFim === '24:00' ? '23:45' : '24:00')}
+                        className={`text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${gestaoFim === '24:00' ? 'bg-primary text-primary-foreground border-primary' : 'text-muted-foreground hover:text-primary border-border'}`}
+                        title="Definir término exatamente à meia-noite (24:00)"
+                      >
+                        24:00
+                      </button>
+                    </div>
+                    {gestaoFim === '24:00' ? (
+                      <div className="h-9 px-3 rounded-md border border-primary/50 bg-primary/10 text-primary font-mono font-bold flex items-center justify-between text-xs">
+                        <span>24:00</span>
+                        <span className="text-[9px] font-normal">fim do dia</span>
                       </div>
-                      <DialogFooter>
-                        <Button variant="ghost" onClick={() => setIsModalEdicaoOpen(false)}>Cancelar</Button>
-                        <Button onClick={salvarApontamentoAdmin} disabled={salvando} className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
-                          {salvando ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />} Salvar
-                        </Button>
-                      </DialogFooter>
-                    </DialogContent>
-                  </Dialog>
+                    ) : (
+                      <Input type="time" step={900} value={gestaoFim} onChange={e => setGestaoFim(e.target.value)} className="h-9 font-mono" />
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-1.5"><Label>Observação</Label><Textarea value={gestaoNotes} onChange={e => setGestaoNotes(e.target.value)} rows={3} /></div>
+            </div>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setIsModalEdicaoOpen(false)}>Cancelar</Button>
+              <Button onClick={salvarApontamentoAdmin} disabled={salvando} className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+                {salvando ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />} Salvar
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
           
       </main>
     </div>

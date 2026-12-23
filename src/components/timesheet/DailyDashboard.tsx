@@ -1,3 +1,6 @@
+// src/components/timesheet/DailyDashboard.tsx
+// Exibe os 3 cartões de resumo diário centralizados (Total do dia, Contratos distintos e Apontamentos).
+
 import { formatDuration } from "@/lib/format";
 import type { TimeEntry } from "@/lib/timesheet-types";
 
@@ -24,7 +27,7 @@ export function DailyDashboard({
   const distinctContracts = new Set(entries.map((e) => e.contractId)).size;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch">
       <Stat label="Total do dia" value={formatDuration(total)} />
       <Stat
         label={currentContractName ? "Contrato atual" : "Contratos distintos"}
@@ -38,10 +41,10 @@ export function DailyDashboard({
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
+    <div className="rounded-xl border bg-card p-4 flex flex-col items-center justify-center text-center min-h-24">
       <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">{value}</div>
-      {hint && <div className="mt-1 text-xs text-muted-foreground truncate">{hint}</div>}
+      {hint && <div className="mt-1 text-xs text-muted-foreground truncate max-w-full">{hint}</div>}
     </div>
   );
 }

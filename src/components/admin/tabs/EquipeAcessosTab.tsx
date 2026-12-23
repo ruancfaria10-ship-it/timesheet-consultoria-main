@@ -150,9 +150,9 @@ export default function EquipeAcessosTab() {
                                     <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"><PlusCircle className="w-4 h-4 text-primary bg-background/80 rounded-full" /></div>
                                   </div>
                                   
-                                  <div>
-                                    <span className="font-bold text-sm block leading-tight">{c.nome}</span>
-                                    <span className="text-[10px] text-muted-foreground block">{c.especialidade || 'Sem especialidade'}</span>
+                                  <div className="min-w-0 flex-1">
+                                    <span className="font-bold text-sm block leading-tight break-all">{c.nome}</span>
+                                    <span className="text-[10px] text-muted-foreground block truncate">{c.especialidade || 'Sem especialidade'}</span>
                                     {c.is_convidado ? (
                                        <Badge variant="secondary" className="bg-amber-500/10 text-amber-700 text-[9px] mt-1 uppercase border-none">Convidado (Preço Fechado)</Badge>
                                     ) : c.em_recesso ? (
@@ -768,93 +768,64 @@ export default function EquipeAcessosTab() {
                                 />
                                 <RechartsTooltip
                                   cursor={{ fill: '#88888811' }}
-                                  wrapperStyle={{ zIndex: 100, pointerEvents: 'none' }}
+                                  wrapperStyle={{ zIndex: 50, pointerEvents: 'none' }}
                                   content={({ active, payload }) => {
                                     if (!active || !payload || payload.length === 0) return null;
                                     const row = payload[0].payload;
-                                    const totalCons = consultoresSelecionadosObj.length;
-                                    const gridClass =
-                                      totalCons > 6
-                                        ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 min-w-[680px]'
-                                        : totalCons > 3
-                                        ? 'grid-cols-1 sm:grid-cols-2 min-w-[460px]'
-                                        : 'grid-cols-1 min-w-64';
+                                    const emAlerta: { nome: string; cor: string; falta: number }[] = [];
+                                    let okCount = 0;
+
+                                    consultoresSelecionadosObj.forEach((cons) => {
+                                      const corIdx = consultoresElegiveis.findIndex(x => x.id === cons.id);
+                                      const cor = CORES_GRAFICO[corIdx % CORES_GRAFICO.length];
+                                      const det = row.detalhesConsultor?.[cons.id];
+                                      if (!det || det.isPastCycle) return;
+                                      const baseComp = det.modo === 'mensal' ? det.orcadoMes : det.saldoExibido;
+                                      const diff = baseComp - det.meta;
+                                      if (det.meta > 0 && diff < 0) {
+                                        emAlerta.push({ nome: cons.nome.split(' ')[0], cor, falta: Math.abs(diff) });
+                                      } else {
+                                        okCount++;
+                                      }
+                                    });
 
                                     return (
-                                      <div className="bg-card/95 backdrop-blur-md border shadow-2xl rounded-xl p-3 text-xs space-y-2">
-                                        <div className="border-b pb-1.5 flex items-center justify-between gap-4">
-                                          <span className="font-black text-sm text-foreground">{row.cicloNomeCompleto}</span>
-                                          <Badge variant="outline" className="text-[10px]">
-                                            {row.isPastCycle ? 'Ciclo Passado (Histórico)' : row.isCurrentCycle ? 'Ciclo Vigente' : 'Ciclo Futuro'}
+                                      <div className="bg-card/95 backdrop-blur-md border shadow-xl rounded-xl p-3 text-xs w-64 space-y-2">
+                                        <div className="flex items-center justify-between border-b pb-1.5 gap-2">
+                                          <span className="font-bold text-foreground truncate">{row.cicloNomeCompleto}</span>
+                                          <Badge variant="outline" className="text-[9px] shrink-0">
+                                            {row.isPastCycle ? 'Histórico' : row.isCurrentCycle ? 'Vigente' : 'Futuro'}
                                           </Badge>
                                         </div>
-                                        <div className={`grid gap-2 ${gridClass}`}>
-                                          {consultoresSelecionadosObj.map((cons) => {
-                                            const corIdx = consultoresElegiveis.findIndex(x => x.id === cons.id);
-                                            const cor = CORES_GRAFICO[corIdx % CORES_GRAFICO.length];
-                                            const det = row.detalhesConsultor?.[cons.id];
-                                            if (!det) return null;
-
-                                            // Na Opção A (mensal), a cobertura da meta é baseada no Alocado (orcadoMes - meta)
-                                            // Na Opção B (matriz), a cobertura é baseada no Estoque disponível entrando no ciclo (estoqueInicialCiclo - meta)
-                                            const baseComparacaoMeta = det.modo === 'mensal' ? det.orcadoMes : det.saldoExibido;
-                                            const diffMeta = baseComparacaoMeta - det.meta;
-
-                                            return (
-                                              <div
-                                                key={cons.id}
-                                                className={`p-2 rounded-lg border space-y-1 ${
-                                                  !det.isPastCycle && det.meta > 0 && diffMeta < 0
-                                                    ? 'bg-red-500/10 border-red-500/40'
-                                                    : 'bg-muted/40 border-border/60'
-                                                }`}
-                                              >
-                                                <div className="flex items-center justify-between font-bold gap-2">
-                                                  <span className="flex items-center gap-1.5 truncate" style={{ color: cor }}>
-                                                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cor }} />
-                                                    <span className="truncate">{cons.nome.split(' ').slice(0, 2).join(' ')}</span>
-                                                  </span>
-                                                  <span className="font-mono text-[10px] text-foreground shrink-0">Meta: {det.meta}h</span>
-                                                </div>
-
-                                                {det.isPastCycle ? (
-                                                  <div className="flex justify-between text-[10px] text-muted-foreground">
-                                                    <span>Entregue no Ciclo:</span>
-                                                    <span className="font-mono font-bold text-foreground">{det.gastoMes}h</span>
+                                        {row.isPastCycle ? (
+                                          <p className="text-[11px] text-muted-foreground">Ciclo encerrado. Consulte os detalhes na tabela abaixo.</p>
+                                        ) : (
+                                          <>
+                                            <div className="flex justify-between text-[11px]">
+                                              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Meta coberta: {okCount}</span>
+                                              <span className="text-red-500 font-semibold">Em alerta: {emAlerta.length}</span>
+                                            </div>
+                                            {emAlerta.length > 0 && (
+                                              <div className="space-y-1 pt-1 border-t border-dashed">
+                                                {emAlerta.slice(0, 4).map((it) => (
+                                                  <div key={it.nome} className="flex items-center justify-between text-[10px]">
+                                                    <span className="flex items-center gap-1.5 truncate">
+                                                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: it.cor }} />
+                                                      {it.nome}
+                                                    </span>
+                                                    <span className="font-mono text-red-500 font-bold">-{it.falta.toFixed(2).replace('.', ',')}h</span>
                                                   </div>
-                                                ) : det.modo === 'mensal' ? (
-                                                  <>
-                                                    <div className="flex justify-between text-[10px] text-muted-foreground">
-                                                      <span>Aloc: <strong className="text-foreground">{det.orcadoMes}h</strong> | Gasto: {det.gastoMes}h</span>
-                                                      <span className="font-mono font-bold text-primary">Saldo: {det.saldoExibido}h</span>
-                                                    </div>
-                                                    <div className={`text-[10px] font-bold leading-tight ${diffMeta >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                                                      {diffMeta >= 0
-                                                        ? `✅ Meta coberta (Alocado +${diffMeta.toFixed(1)}h)`
-                                                        : `🚨 ALERTA: Alocado abaixo da meta (-${Math.abs(diffMeta).toFixed(1)}h)`}
-                                                    </div>
-                                                  </>
-                                                ) : (
-                                                  <>
-                                                    <div className="flex justify-between text-[10px] text-muted-foreground">
-                                                      <span>Teto Disponível no Ciclo:</span>
-                                                      <span className="font-mono font-bold text-foreground">{det.estoqueInicialCiclo}h</span>
-                                                    </div>
-                                                    <div className="flex justify-between text-[10px] text-muted-foreground">
-                                                      <span>Abatimento ({det.jaAlocadoAcimaDaMeta ? 'Alocado' : 'Projeção Meta'}):</span>
-                                                      <span className="font-mono font-semibold text-foreground">-{det.abatimentoProjetado}h</span>
-                                                    </div>
-                                                    <div className={`text-[10px] font-bold leading-tight ${diffMeta >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                                                      {diffMeta >= 0
-                                                        ? `✅ Cobre a meta (Passa ${det.saldoAposMeta}h p/ próx.)`
-                                                        : `🚨 ALERTA: Faltam ${Math.abs(diffMeta).toFixed(1)}h no Teto!`}
-                                                    </div>
-                                                  </>
+                                                ))}
+                                                {emAlerta.length > 4 && (
+                                                  <p className="text-[9px] text-muted-foreground italic">+ {emAlerta.length - 4} outro(s) — veja a tabela abaixo.</p>
                                                 )}
                                               </div>
-                                            );
-                                          })}
-                                        </div>
+                                            )}
+                                            <p className="text-[9px] text-muted-foreground pt-1 border-t">
+                                              Tabela completa logo abaixo do gráfico.
+                                            </p>
+                                          </>
+                                        )}
                                       </div>
                                     );
                                   }}
@@ -955,7 +926,7 @@ export default function EquipeAcessosTab() {
                                                 : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                                             }`}>
                                               {!ciclo.isPastCycle && faltaTrabalho && <AlertTriangle className="w-3 h-3 text-red-500 shrink-0" />}
-                                              {valSaldo.toFixed(1)}h
+                                              {valSaldo.toFixed(2).replace('.', ',')}h
                                             </span>
                                             {!ciclo.isPastCycle && (
                                               <span className={`block text-[10px] mt-0.5 ${faltaTrabalho ? 'text-red-500 font-bold' : 'text-muted-foreground'}`}>

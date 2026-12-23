@@ -119,15 +119,15 @@ export default function FolhaMensalTab() {
                 )}
               </div>
             </CardHeader>
-            <CardContent className="pt-6 w-full flex-1 min-h-0 overflow-y-auto flex flex-col">
+            <CardContent className="pt-6 w-full flex-1 min-h-0 overflow-hidden flex flex-col">
               {loadingDash ? (
                 <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
               ) : dashData.consultoresPagamento.length === 0 ? (
                 <div className="text-center text-muted-foreground text-xs py-12">Nenhum registro encontrado no ciclo para esse filtro.</div>
               ) : (
                 <>
-                  <div className={`w-full transition-all duration-300 ${drilldownConsultorId ? 'h-64 shrink-0' : 'flex-1'}`} style={{ minHeight: drilldownConsultorId ? undefined : 400 }}>
-                    <ResponsiveContainer width="100%" height="100%">
+                  <div className={`w-full transition-all duration-300 shrink-0 ${drilldownConsultorId ? 'h-56' : 'flex-1 min-h-80'}`}>
+                    <ResponsiveContainer width="100%" height={drilldownConsultorId ? 224 : '100%'}>
                       <BarChart
                         data={dashData.consultoresPagamento}
                         margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
@@ -182,7 +182,7 @@ export default function FolhaMensalTab() {
                        logsDoContrato.sort((a,b) => new Date(b.start_at).getTime() - new Date(a.start_at).getTime());
 
                        return (
-                          <div className="mt-6 border-t pt-4 animate-in slide-in-from-right-4">
+                          <div className="mt-4 border-t pt-4 flex-1 min-h-0 flex flex-col animate-in slide-in-from-right-4">
                             <div className="flex justify-between items-center mb-3">
                               <h4 className="font-bold text-sm text-primary flex items-center gap-2">
                                 <History className="w-4 h-4" /> Histórico: {contSelecionado?.codigo} ({consNome})
@@ -196,7 +196,7 @@ export default function FolhaMensalTab() {
                                  </Button>
                               </div>
                             </div>
-                            <div className="border rounded-xl overflow-hidden bg-card max-h-80 overflow-y-auto w-full overflow-x-auto shadow-inner">
+                            <div className="border rounded-xl overflow-hidden bg-card flex-1 min-h-0 w-full overflow-y-auto overflow-x-auto scrollbar-thin shadow-inner">
                               <table className="w-full min-w-max text-xs text-left">
                                 <thead className="bg-muted/40 font-semibold text-muted-foreground sticky top-0">
                                   <tr>
@@ -228,7 +228,7 @@ export default function FolhaMensalTab() {
                                            </td>
                                          )}
                                          <td className="p-2.5 text-muted-foreground italic truncate max-w-50" title={item.notes || ''}>{item.notes || '-'}</td>
-                                         <td className="p-2.5 text-right font-mono font-bold text-primary">{dur.toFixed(1)}h</td>
+                                         <td className="p-2.5 text-right font-mono font-bold text-primary">{dur.toFixed(2).replace('.', ',')}h</td>
                                          {!isFinanceiro && (
                                            <td className="p-2.5 text-center">
                                               <div className="flex items-center justify-center gap-1">
@@ -274,7 +274,7 @@ export default function FolhaMensalTab() {
                     const listaConsolidada = Array.from(contratosMap.values()).sort((a, b) => b.totalHoras - a.totalHoras);
 
                     return (
-                      <div className="mt-6 border-t pt-4 animate-in fade-in-50">
+                      <div className="mt-4 border-t pt-4 flex-1 min-h-0 flex flex-col animate-in fade-in-50">
                         <div className="flex justify-between items-center mb-3">
                           <h4 className="font-bold text-sm text-primary flex items-center gap-2">
                             <History className="w-4 h-4" /> Consolidado do Mês: {consNome}
@@ -283,7 +283,7 @@ export default function FolhaMensalTab() {
                             Fechar Detalhamento ✕
                           </Button>
                         </div>
-                        <div className="border rounded-xl overflow-hidden bg-card max-h-60 overflow-y-auto w-full overflow-x-auto shadow-inner">
+                        <div className="border rounded-xl overflow-hidden bg-card flex-1 min-h-0 w-full overflow-y-auto overflow-x-auto scrollbar-thin shadow-inner">
                           <table className="w-full min-w-max text-xs text-left">
                             <thead className="bg-muted/40 font-semibold text-muted-foreground sticky top-0">
                               <tr>
@@ -306,7 +306,7 @@ export default function FolhaMensalTab() {
                                     <span className="block truncate max-w-64">{item.nome}</span>
                                     {item.osDescricao && <span className="block text-[10px] text-muted-foreground truncate max-w-64 mt-0.5">{item.osDescricao}</span>}
                                   </td>
-                                  <td className="p-2.5 text-right font-mono font-bold text-primary align-middle">{item.totalHoras.toFixed(1)}h</td>
+                                  <td className="p-2.5 text-right font-mono font-bold text-primary align-middle">{item.totalHoras.toFixed(2).replace('.', ',')}h</td>
                                   <td className="p-2.5 text-center text-muted-foreground align-middle"><ChevronRight className="w-4 h-4 mx-auto" /></td>
                                 </tr>
                               ))}

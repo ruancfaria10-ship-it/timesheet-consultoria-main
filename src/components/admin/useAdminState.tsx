@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MESES_NOME, getLocalISODate, getCycleBoundsForContract } from '@/lib/date-cycles'
+import { buildDateAndSlotTimestamp, extractTimeSlotFromDates, formatEndTimeBR, formatHoursBR } from '@/lib/format'
 import { loadExcelTools } from '@/lib/excel-loader'
 import { type Consultor, type LogAuditoria, type Contrato, type OrdemServico, type LinhaBase, type LinhaBaseItem, type Alocacao, type TimesheetLog, type Medicao } from '@/lib/timesheet-types'
 import { toast } from 'sonner'
@@ -25,6 +26,21 @@ export function useAdminState() {
 
   const [consultores, setConsultores] = useState<Consultor[]>([])
   const [equipeCompleta, setEquipeCompleta] = useState<Consultor[]>([])
+  // Avatar e nome do Admin/Financeiro logado para exibir no rodapé da barra lateral
+  const [adminLogado, setAdminLogado] = useState<{ nome: string; avatar_url?: string | null } | null>(null)
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) return
+      supabase
+        .from('consultores')
+        .select('nome, avatar_url')
+        .eq('id', user.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data) setAdminLogado(data)
+        })
+    })
+  }, [])
 
   // Se for Financeiro, força a aba inicial para Folha (Mensal) e bloqueia abas restritas
   useEffect(() => {
@@ -1700,10 +1716,19 @@ export function useAdminState() {
 
     if (gestaoEditandoId) {
        const editingEntry = allTimesheets.find(t => t.id === gestaoEditandoId);
-       if (editingEntry) {
-          gasto -= (new Date(editingEntry.end_at!).getTime() - new Date(editingEntry.start_at).getTime()) / 3600000;
+       if (
+          editingEntry &&
+          editingEntry.contract_id === gestaoContrato &&
+          editingEntry.activity === gestaoAtividade &&
+          (!isComOs || (editingEntry.os_id || '') === (gestaoOs || ''))
+       ) {
+          const eStart = new Date(editingEntry.start_at).getTime();
+          if (eStart >= cb.start && eStart <= cb.end) {
+             gasto -= (new Date(editingEntry.end_at!).getTime() - eStart) / 3600000;
+          }
        }
     }
+    if (gasto < 0) gasto = 0;
 
     let orcadoGlobal = 0; let gastoGlobal = 0;
     if (!isSemOs) {
@@ -1714,8 +1739,18 @@ export function useAdminState() {
        
        if (gestaoEditandoId) {
           const editingEntry = allTimesheets.find(t => t.id === gestaoEditandoId);
-          if (editingEntry) gastoGlobal -= (new Date(editingEntry.end_at!).getTime() - new Date(editingEntry.start_at).getTime()) / 3600000;
+          if (
+             editingEntry &&
+             editingEntry.contract_id === gestaoContrato &&
+             (!isComOs || (editingEntry.os_id || '') === (gestaoOs || ''))
+          ) {
+             const eStart = new Date(editingEntry.start_at).getTime();
+             if (eStart >= cb.start && eStart <= cb.end) {
+                gastoGlobal -= (new Date(editingEntry.end_at!).getTime() - eStart) / 3600000;
+             }
+          }
        }
+       if (gastoGlobal < 0) gastoGlobal = 0;
     }
 
     return { orcado, gasto, saldo: orcado - gasto, orcadoGlobal, gastoGlobal, saldoGlobal: orcadoGlobal - gastoGlobal, isSemOs };
@@ -1723,11 +1758,11 @@ export function useAdminState() {
   
   async function salvarApontamentoAdmin() {
     if(!gestaoConsultor || !gestaoContrato || !gestaoAtividade || !gestaoData || !gestaoInicio || !gestaoFim) return alert("Preencha todos os campos obrigatórios.");
-    const startMs = new Date(`${gestaoData}T${gestaoInicio}:00`).getTime();
-    const endMs = new Date(`${gestaoData}T${gestaoFim}:00`).getTime();
+    const startMs = buildDateAndSlotTimestamp(gestaoData, gestaoInicio);
+    const endMs = buildDateAndSlotTimestamp(gestaoData, gestaoFim);
     
     if(endMs <= startMs) {
-      return alert("O horário de saída deve ser maior que o horário de entrada (não é permitido lançar de um dia para o outro).");
+      return alert("O horário de saída deve ser maior que o horário de entrada (use 24:00 para encerrar à meia-noite).");
     }
 
     const contObj = contratos.find(c => c.id === gestaoContrato);
@@ -1738,7 +1773,7 @@ export function useAdminState() {
     // 🌟 TRAVA CONTÁBIL DO ADMIN
     if (gestaoSaldos && !gestaoSaldos.isSemOs) {
        if (gestaoSaldos.gastoGlobal + durH > gestaoSaldos.orcadoGlobal) {
-          return alert(`❌ Limite do Contrato Excedido!\n\nOrçado no Ciclo: ${gestaoSaldos.orcadoGlobal.toFixed(1)}h\nJá Consumido: ${gestaoSaldos.gastoGlobal.toFixed(1)}h\nTentativa: ${durH.toFixed(1)}h\nSaldo Livre: ${(gestaoSaldos.orcadoGlobal - gestaoSaldos.gastoGlobal).toFixed(1)}h`);
+          return alert(`❌ Limite do Contrato Excedido!\n\nOrçado no Ciclo: ${formatHoursBR(gestaoSaldos.orcadoGlobal)}\nJá Consumido: ${formatHoursBR(gestaoSaldos.gastoGlobal)}\nTentativa: ${formatHoursBR(durH)}\nSaldo Livre: ${formatHoursBR(gestaoSaldos.orcadoGlobal - gestaoSaldos.gastoGlobal)}`);
        }
     }
 
@@ -1891,6 +1926,63 @@ export function useAdminState() {
     toast.success("Medições do consultor salvas com sucesso!"); await carregarTudoParaDash(); setSalvando(false)
   }
 
+  // Helper: calcula o (mês, ano) de ciclo de um contrato para a data gestaoData
+  const getRefCycleForGestao = (c: Contrato) => {
+    if (!gestaoData) return null;
+    const [y, mStr, d] = gestaoData.split('-');
+    let m = parseInt(mStr) - 1;
+    let yNum = parseInt(y);
+    const day = parseInt(d);
+    if (c.ciclo_inicio > c.ciclo_fim && day >= c.ciclo_inicio) {
+      m = m === 11 ? 0 : m + 1;
+      if (m === 0) yNum++;
+    }
+    return { mes: String(m), ano: String(yNum) };
+  };
+
+  // Filtra APENAS contratos em que o consultor possui horas alocadas (> 0h) NO CICLO DA DATA EDITADA
+  // (mantendo o contrato original do próprio registro sendo editado, se aplicável).
+  const gestaoContratosDisponiveis = useMemo(() => {
+    const ativos = contratos.filter(c => c.status_ativo);
+    if (!gestaoConsultor) return ativos;
+    const editingEntry = gestaoEditandoId ? allTimesheets.find(t => t.id === gestaoEditandoId) : null;
+    return ativos.filter(c => {
+      if (editingEntry && editingEntry.contract_id === c.id) return true;
+      const ref = getRefCycleForGestao(c);
+      if (!ref) return false;
+      return allAlocacoes.some(
+        a =>
+          a.user_id === gestaoConsultor &&
+          a.contract_id === c.id &&
+          a.mes === ref.mes &&
+          a.ano === ref.ano &&
+          Number(a.horas_disponiveis) > 0,
+      );
+    });
+  }, [contratos, gestaoConsultor, gestaoData, gestaoEditandoId, allTimesheets, allAlocacoes]);
+
+  // Filtra APENAS OSs em que o consultor possui horas alocadas (> 0h) NO CICLO DA DATA EDITADA
+  const gestaoOsDisponiveis = useMemo(() => {
+    if (!gestaoContrato) return [];
+    const doContrato = osList.filter(o => o.contract_id === gestaoContrato);
+    const cObj = contratos.find(c => c.id === gestaoContrato);
+    if (!gestaoConsultor || !cObj) return doContrato;
+    const ref = getRefCycleForGestao(cObj);
+    const editingEntry = gestaoEditandoId ? allTimesheets.find(t => t.id === gestaoEditandoId) : null;
+    return doContrato.filter(o => {
+      if (editingEntry && editingEntry.contract_id === gestaoContrato && editingEntry.os_id === o.id) return true;
+      if (!ref) return false;
+      return allAlocacoes.some(
+        a =>
+          a.user_id === gestaoConsultor &&
+          a.contract_id === gestaoContrato &&
+          a.os_id === o.id &&
+          a.mes === ref.mes &&
+          a.ano === ref.ano &&
+          Number(a.horas_disponiveis) > 0,
+      );
+    });
+  }, [osList, gestaoContrato, contratos, gestaoConsultor, gestaoData, gestaoEditandoId, allTimesheets, allAlocacoes]);
   const gestaoAtividadesDisponiveis = useMemo(() => {
     if (!gestaoContrato) return ['Sem atividade específica'];
     const isComOsType = contratos.find(c => c.id === gestaoContrato)?.tipo === 'continuado_com_os';
@@ -2189,7 +2281,7 @@ export function useAdminState() {
           os: os, 
           obs: t.notes || '',
           inicio: inicio.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-          fim: fim.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+          fim: formatEndTimeBR(inicio.getTime(), fim.getTime()),
           atividade: t.activity
         });
       });
@@ -2829,7 +2921,7 @@ export function useAdminState() {
         os: os,
         obs: t.notes || '',
         inicio: inicio.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-        fim: fim.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        fim: formatEndTimeBR(inicio.getTime(), fim.getTime()),
         atividade: t.activity
       });
     });
@@ -2926,6 +3018,7 @@ export function useAdminState() {
   return {
     abrirModalEdicaoApontamento,
     addConsultorBase,
+    adminLogado,
     alertasAck,
     allAlocacoes,
     allLinhaBaseItems,
@@ -3011,6 +3104,7 @@ export function useAdminState() {
     gestaoAtividadesDisponiveis,
     gestaoConsultor,
     gestaoContrato,
+    gestaoContratosDisponiveis,
     gestaoData,
     gestaoEditandoId,
     gestaoFim,
@@ -3018,6 +3112,7 @@ export function useAdminState() {
     gestaoLogsFiltrados,
     gestaoNotes,
     gestaoOs,
+    gestaoOsDisponiveis,
     gestaoSaldos,
     getEffectiveBounds,
     getTetoBaseContrato,
